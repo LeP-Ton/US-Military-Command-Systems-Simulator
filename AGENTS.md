@@ -2,12 +2,13 @@
 
 ## 系列仓库
 
-- 系列名称为「美国空军战术指挥系统」（U.S. Air Force Tactical Command System）。终端由空军运营，F-35B 以海军陆战队联合席位参与。
+- 系列门户为「美军软件模拟器」（U.S. Military Software Simulator）。六个军种目录使用 usa、usn、usaf、usmc、ussf、uscg，联合指挥单列 joint。各目录的 catalog.js 登记应用，apps/catalog.js 统一生成入口和发布路径。
+- L4 联合指挥放在 `apps/joint/command/`，L3 军种指挥放在 `apps/<军种>/command/`。同一装备系列的 L2 部队指挥与 L1 平台操作分别放在 `apps/<军种>/<装备>/tactical-command/` 和同级的终端目录。独立游戏在叶子目录维护自己的 package.json。
 - 根目录为 npm Workspaces 仓库。系列入口在 `portal/`，静态构建将三个篇章汇入根目录的 `dist/`。开发入口为 `npm run dev`，可用 `npm run dev:f117`、`npm run dev:f35a`、`npm run dev:f35b` 独立运行篇章。
-- 篇章位于 `apps/f117/`、`apps/f35a/`、`apps/f35b/`。F-117 的游戏规则见下文。F-35A 管理机队、多轮出动与情报准确度。F-35B 管理基地、跨基地回收及当地保障。
+- 三个篇章均为 L2。F-117、F-35A 属于美国空军，F-35B 属于美国海军陆战队。F-117 的游戏规则见下文。F-35A 管理机队、多轮出动与情报准确度。F-35B 管理基地、跨基地回收及当地保障。
 - `packages/sim-core/` 提供共享的确定性随机数。`packages/tactical/` 从 F-117 提供任务网络、战术界面、航点交互与敌方态势模拟。F-35 多机共用同一战场的天气和雷达，每架飞机分别维护航线、燃油和告警。各篇章的战役、奖励和存档独立。
 - F-35 篇章在窄屏使用原始字号，任务节点重排为卡片，战术地图、操作面板和态势面板纵向滚动。F-35B 的规划草稿随战役存档按行动和飞机保存；回收位在实际派遣时预约。
-- 系列导航与本地运行方式见根目录 `README.md`。F-117 的中英文原设计文档现位于 `apps/f117/`。
+- 系列导航与本地运行方式见根目录 `README.md`。F-117 的中英文原设计文档现位于 `apps/usaf/f117/tactical-command/`。
 
 ## F-117 篇章基本信息
 - 项目名称：`F-117 Tactical Command System`（中文名：`F-117 战术指挥系统`，包名：`f117-tactical-command-system`）。
@@ -62,7 +63,7 @@
 
 ## 文档与检索方法
 - 项目检索时，先读取 `.agentdocs/index.md` 根索引。
-- `apps/f117/README.md` 与 `apps/f117/README.en.md` 分别承担 F-117 的中英文设计哲学、系统关系、代码架构和开发入口。`docs/game-mechanics.md` 与 `docs/game-mechanics.en.md` 是中英文精确规则、数值、阈值和状态转换的唯一文档来源。README 不重复维护可变平衡数据。
+- `apps/usaf/f117/tactical-command/README.md` 与 `apps/usaf/f117/tactical-command/README.en.md` 分别承担 F-117 的中英文设计哲学、系统关系、代码架构和开发入口。`docs/game-mechanics.md` 与 `docs/game-mechanics.en.md` 是中英文精确规则、数值、阈值和状态转换的唯一文档来源。README 不重复维护可变平衡数据。
 - 根据根索引中记录的读取场景，按需读取 `.agentdocs/workflow/` 下的具体变更文档。
 - 不直接全量检索 `.agentdocs/workflow/`。
 - 每次代码变更均在 `.agentdocs/workflow/` 新建带时间前缀的 Markdown 变更文档，并在 `.agentdocs/index.md` 登记。

@@ -7,8 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --pretty false",
-    "test:watch": "vitest --root ../../packages/tactical",
-    "test": "vitest run --root ../../packages/tactical"
+    "test:watch": "vitest --root ../../../../packages/tactical",
+    "test": "vitest run --root ../../../../packages/tactical"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^4.3.4",

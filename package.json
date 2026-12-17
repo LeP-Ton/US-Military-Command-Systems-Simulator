@@ -1,16 +1,20 @@
 {
-  "name": "us-air-force-tactical-command-system",
+  "name": "us-military-software-simulator",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*/command",
+    "apps/*/*/*",
+    "packages/*"
+  ],
   "scripts": {
     "dev": "vite",
-    "dev:f117": "npm run dev -w apps/f117",
-    "dev:f35a": "npm run dev -w apps/f35a",
-    "dev:f35b": "npm run dev -w apps/f35b",
+    "dev:f117": "npm run dev -w f117-tactical-command-system",
+    "dev:f35a": "npm run dev -w @usaf/f35a",
+    "dev:f35b": "npm run dev -w @usmc/f35b",
     "typecheck": "tsc --noEmit && npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present",
+    "test": "node --test scripts/catalog.test.mjs && npm run test --workspaces --if-present",
     "build": "tsc --noEmit && npm run build --workspaces --if-present && vite build && node scripts/assemble-pages.mjs",
     "preview": "vite preview"
   },

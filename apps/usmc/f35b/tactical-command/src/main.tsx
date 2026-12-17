@@ -15,6 +15,7 @@ import {
 import type { Airframe, BaseId, DeploymentDraft, MissionId } from "./game";
 
 const chapterTitle: Caption = ["F-35B 战术指挥系统", "F-35B Tactical Command System"];
+// 旧版存档使用空军前缀，迁移军种时保留原键以便续玩。
 const saveKey = "usaf:f35b:campaign";
 const phases: Record<Airframe["phase"], Caption> = {
   ready: ["待命", "Ready"], outbound: ["出动", "Outbound"], returning: ["回收", "Recovering"],
@@ -218,7 +219,7 @@ function App() {
     };
   }
 
-  return <FleetTerminal chapter="F-35B" subtitle={t("海军陆战队联合席位 · 前进基地指挥", "U.S. MARINE CORPS · FORWARD BASE COMMAND")}
+  return <FleetTerminal chapter="F-35B" subtitle={t("美国海军陆战队 · 前进基地指挥", "U.S. MARINE CORPS · FORWARD BASE COMMAND")}
     seed={state.seed} running={running} speed={speed} onSpeed={setSpeed} view={view} onReset={(seed) => {
       if (state.used && !window.confirm(t("开始新的行动序列？", "Start a new campaign?"))) return;
       setState(freshCampaign(seed || "CROSSWIND"));

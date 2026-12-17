@@ -37,7 +37,7 @@ export function FleetTerminal({ chapter, subtitle, seed, onReset, running, speed
   const t = (zh: string, en: string) => language === "zh" ? zh : en;
   const [seedInput, setSeedInput] = useState(seed);
   const { volume, setVolume } = useGameAudio(view?.mission);
-  const home = import.meta.env.DEV ? (location.pathname.startsWith("/apps/") ? "../../" : undefined) : "../";
+  const home = import.meta.env.DEV ? (location.pathname.startsWith("/apps/") ? "/" : undefined) : "../../";
   return <main className="app-shell">
     <TerminalTopbar title={chapter + t(" 战术指挥系统", " TACTICAL COMMAND SYSTEM")} subtitle={subtitle}
       mark={<div className="brand-mark fleet-brand" aria-hidden="true">{chapter}</div>}
