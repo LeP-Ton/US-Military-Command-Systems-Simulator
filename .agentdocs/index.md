@@ -2,7 +2,7 @@
 
 ## 当前需求
 
-六军种与装备系列迁移，含四级目录、F-35B 陆战队归属、旧入口与存档兼容。[实施与验证](./workflow/REQ-20261217105630-usmc-scope/20261217171001-军种与装备系列迁移.md) · [仓库更名](./workflow/REQ-20261217105630-usmc-scope/20261217171326-仓库更名与探索分支交付.md) · [需求入口](./workflow/REQ-20261217105630-usmc-scope/README.md)
+六军种与装备系列迁移，含四级目录、F-35B 陆战队归属、旧入口与存档兼容。[实施与验证](./workflow/REQ-20261217105630-usmc-scope/20261217171001-军种与装备系列迁移.md) · [系列与仓库更名](./workflow/REQ-20261217105630-usmc-scope/20261218190202-系列与仓库更名.md) · [需求入口](./workflow/REQ-20261217105630-usmc-scope/README.md)
 
 `workflow/REQ-20261204180049-usaf-monorepo/README.md` - 美国空军战术指挥系统探索版。涵盖 npm Workspaces、系列入口与共用战场上的 F-35A、F-35B 可玩闭环。变更、验证和待验收项见需求入口。
 

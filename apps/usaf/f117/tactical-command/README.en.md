@@ -4,7 +4,7 @@
 
 A military simulation game built around limited intelligence, route-planning puzzles, and cross-mission dynamic planning. The player does not directly pilot the aircraft. Instead, they act as a mission commander who plans the F-117's ingress, strike, and extraction route, then adjusts only the future legs while the mission continues to run.
 
-- Play online: <https://lep-ton.github.io/US-Military-Software-Simulator/f117/>
+- Play online: <https://lep-ton.github.io/US-Military-Systems-Simulator/f117/>
 - Exact rules and values: [Game Mechanics Manual](../../../../docs/game-mechanics.en.md)
 - Stack: React 18, TypeScript, Vite, HTML Canvas, and Vitest
 - In-game languages: Simplified Chinese / English, selectable from the language popover on every screen
