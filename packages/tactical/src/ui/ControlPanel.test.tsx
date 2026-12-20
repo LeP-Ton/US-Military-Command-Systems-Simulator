@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMission } from "../domain/factories";
-import { ControlPanel, MissionControlHeader } from "./ControlPanel";
+import { ControlPanel, MissionControlHeader, ObjectivePanel } from "./ControlPanel";
 
 afterEach(cleanup);
 
@@ -17,6 +17,21 @@ describe("共用任务控制标题", () => {
     const line = screen.getByRole("status");
     expect(line).toHaveTextContent(message);
     expect(line.firstElementChild).toHaveClass("status-dot", `status-${status.toLowerCase()}`);
+  });
+});
+
+describe("机群目标标定", () => {
+  it("按当前飞机显示武器状态，分别展示目标耐久和已摧毁状态", () => {
+    const mission = createMission("FLEET-OBJECTIVES");
+    render(<ObjectivePanel mission={mission} fired targets={[
+      { id: "S1", title: "信号站", position: { x: 400, y: 500 }, total: 2, remaining: 1 },
+      { id: "S2", title: "中继站", position: { x: 700, y: 650 }, total: 3, remaining: 0 },
+    ]} />);
+    expect(screen.getByText("1/2")).toBeInTheDocument();
+    expect(screen.getByText(/剩余耐久 1\/2 · 500 u/)).toBeInTheDocument();
+    expect(screen.getByText("已摧毁")).toBeInTheDocument();
+    expect(screen.getByText("已投放")).toBeInTheDocument();
+    expect(screen.getByText("距回收基地")).toBeInTheDocument();
   });
 });
 

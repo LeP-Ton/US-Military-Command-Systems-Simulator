@@ -1,6 +1,9 @@
 export { missionEffectKey, missionTypes } from "./domain/missionCatalog";
 export { getIntelAccessTier, hasTotalIntel, radarReportsForTier, type IntelAccessTier } from "./domain/intelAccess";
-export { missionPreview } from "./procedural/campaignGenerator";
+export { prepareAirMission } from "./domain/airMission";
+export { routeEditEvents } from "./game/routeCommands";
+export { appendEvents, createGameEvent, syncMissionEvents } from "./domain/factories";
+export { battlefieldPreview, missionPreview, campaignMissionSeed, stageTypes } from "./procedural/campaignGenerator";
 export { IntelAccessIndicator, MissionBriefing } from "./ui/MissionBriefing";
 export * from "./domain/campaignEffects";
 export { EnemyEffects } from "./ui/EnemyEffects";
@@ -10,7 +13,7 @@ export type * from "./domain/types";
 export type { GameAction } from "./game/gameReducer";
 export { I18nProvider, useI18n } from "./i18n/I18n";
 export { CollapsibleSection } from "./ui/CollapsibleSection";
-export { MissionControlHeader, ReturnNetworkButton } from "./ui/ControlPanel";
+export { MissionControlHeader, MissionControls, ObjectivePanel, ReturnNetworkButton } from "./ui/ControlPanel";
 export { MissionWorkspace } from "./ui/workspaces/MissionWorkspace";
 export { ViewportScaler } from "./ui/ViewportScaler";
 export { insertionPoint, getPlannedRouteDistance } from "./domain/route";
@@ -20,3 +23,6 @@ export type { NetworkNode } from "./ui/CampaignNetwork";
 export { FleetTerminal, baseArea } from "./ui/FleetTerminal";
 export type { FleetTacticalView } from "./ui/FleetTerminal";
 export { useFleetCampaign, useBattleClock } from "./game/useFleetCampaign";
+
+export { MissionTutorial, useMissionTutorial } from "./ui/MissionTutorial";
+export { AirCampaignNetwork } from "./ui/CampaignMap";

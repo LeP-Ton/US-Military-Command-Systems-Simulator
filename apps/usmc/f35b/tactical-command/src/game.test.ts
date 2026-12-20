@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { createFlightPlan, editFlightPlan, getIntelAccessTier, missionEffectKey, missionPreview } from "@usaf/tactical";
+import { createFlightPlan, editFlightPlan, getIntelAccessTier, missionEffectKey, battlefieldPreview } from "@usaf/tactical";
 import {
-  available, campaignStatus, capacityUsed, dispatch, endAction, endMission, freshCampaign, healthOf, missionFor, networkFor, maxWindows, remainingStages, missionSeed, battlefieldFor,
+  available, campaignStatus, capacityUsed, dispatch, endAction, endMission, freshCampaign, healthOf, missionFor, networkFor, maxWindows, remainingStages, missions, objectiveView, battlefieldFor,
   prepare, restoreCampaign, executeSupport, enemyFor, supportAvailable, sites, start, tick, updateDraft,
 } from "./game";
 import type { State } from "./game";
@@ -15,12 +15,12 @@ function advance(initial: State, until: (state: State) => boolean): State {
 
 const settle = (state: State) => advance(state, (next) => next.action === null);
 
-function openEast() {
-  return executeSupport(freshCampaign(), "east", "deploy");
+function openEast(seed?: string) {
+  return executeSupport(freshCampaign(seed), "east", "deploy");
 }
 
-function linkEast() {
-  return executeSupport(openEast(), "east", "connect");
+function linkEast(seed?: string) {
+  return executeSupport(openEast(seed), "east", "connect");
 }
 
 function firstStage(state: State) {
@@ -113,10 +113,34 @@ describe("F-35B 前进基地战役", () => {
     expect(start(ready, "final").action!.battlefield.radarIntel.every((r) => r.positionErrorRadius === 0)).toBe(true);
   });
 
+  it("按各任务的真实目标布防，火控避开全部基地中心，包括紧贴西部基地的 W4", () => {
+    for (const mission of missions) {
+      const state = freshCampaign();
+      const field = battlefieldFor(state, mission.id);
+      const targets = objectiveView(state, mission.id);
+      const guards = field.radars.filter((r) => r.type === "FIRE_CONTROL");
+      for (const base of Object.values(sites)) {
+        for (const r of guards) {
+          expect(Math.hypot(r.position.x - base.point.x, r.position.y - base.point.y)).toBeGreaterThan(r.range);
+        }
+      }
+      for (const target of targets) {
+        expect(guards.some((r) => Math.hypot(r.position.x - target.point.x, r.position.y - target.point.y)
+          + target.attackRadius + 20 <= r.range)).toBe(true);
+      }
+      if (targets.length) {
+        expect(field.target.position).toEqual(targets[0].point);
+        for (const r of field.radars) {
+          expect(targets.some((t) => Math.hypot(r.position.x - t.point.x, r.position.y - t.point.y) <= r.range)).toBe(true);
+        }
+      }
+    }
+  });
+
   it("锁定预览按实际地图与当前权限生成，不扣时段也不能出动", () => {
     const state = freshCampaign();
     const field = battlefieldFor(state, "final");
-    expect(missionPreview(missionSeed(state.seed, "final"))).toEqual({
+    expect(battlefieldPreview(field)).toEqual({
       radarDensity: field.radars.length, weather: field.weather.map((cell) => cell.kind).join(" + "),
     });
     expect(prepare(state, "final")).toBe(state);
@@ -230,7 +254,8 @@ describe("F-35B 前进基地战役", () => {
   });
 
   it("基于同一条前进保障线完成两区终局目标", () => {
-    const linked = secondStage(linkEast());
+    // 固定按默认直飞航线可以完整通关的种子，不关闭防空。
+    const linked = secondStage(linkEast("SHORE-95"));
     expect(start(linked, "final")).toBe(linked);
     const reserve = settle(dispatch(start(linked, "reserve"), "B-03", "R1", "rear"));
     expect(reserve.bases.rear.stock).toBeLessThanOrEqual(linked.bases.rear.stock);

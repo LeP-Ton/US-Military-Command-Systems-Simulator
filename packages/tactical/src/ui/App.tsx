@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useGameController } from "../game/useGameController";
 import { CampaignMap } from "./CampaignMap";
 import { useGameAudio } from "../audio/useGameAudio";
@@ -10,7 +10,7 @@ import { DebriefWorkspace } from "./workspaces/DebriefWorkspace";
 import { IntelligenceWorkspace } from "./workspaces/IntelligenceWorkspace";
 import { MissionWorkspace } from "./workspaces/MissionWorkspace";
 import { TerminalTopbar } from "./TerminalTopbar";
-import { MissionTutorial, type TutorialContext } from "./MissionTutorial";
+import { MissionTutorial, useMissionTutorial, type TutorialContext } from "./MissionTutorial";
 import { useI18n } from "../i18n/I18n";
 
 const workspaceViewStorageKey = "f117-tactical-command-system:view:v1";
@@ -28,22 +28,6 @@ function loadCampaignView(missionStatus: string | undefined): boolean {
   return missionStatus === "PLANNING";
 }
 
-function shouldStartTutorial(): boolean {
-  try {
-    return localStorage.getItem(tutorialStorageKey) === null;
-  } catch {
-    return true;
-  }
-}
-
-function saveTutorialStatus(status: "COMPLETED" | "DISMISSED"): void {
-  try {
-    localStorage.setItem(tutorialStorageKey, status);
-  } catch {
-    // 引导偏好独立于任务存档；无法保存时仅影响下次访问是否自动打开。
-  }
-}
-
 export function App() {
   const { copy } = useI18n();
   const { state, dispatch, simulation } = useGameController();
@@ -54,8 +38,7 @@ export function App() {
   const [intelligencePreview, setIntelligencePreview] = useState<typeof state.currentMission>();
   const [activeDebrief, setActiveDebrief] = useState<MissionDebrief>();
   const [mapSelection, setMapSelection] = useState<MapElementSelection | null>(null);
-  const [tutorialActive, setTutorialActive] = useState(shouldStartTutorial);
-  const [tutorialSessionId, setTutorialSessionId] = useState(0);
+  const tutorial = useMissionTutorial(tutorialStorageKey);
   const mission = state.currentMission;
   const { volume, setVolume } = useGameAudio(mission);
   const intelAccessTier = getIntelAccessTier(state.campaign);
@@ -64,16 +47,6 @@ export function App() {
   const currentNodeId = state.campaign.currentNodeId;
   const currentNode = state.campaign.nodes.find((node) => node.id === currentNodeId);
   const currentDebrief = currentNodeId ? state.missionDebriefs[currentNodeId] : undefined;
-  const startTutorial = useCallback(() => {
-    // 每次点击都重新挂载引导，使已完成或正在进行的引导从当前页面对应步骤重新开始。
-    setTutorialSessionId((value) => value + 1);
-    setTutorialActive(true);
-  }, []);
-  const stopTutorial = useCallback((status: "COMPLETED" | "DISMISSED") => {
-    saveTutorialStatus(status);
-    setTutorialActive(false);
-  }, []);
-
   useEffect(() => {
     // 每次进入新的规划态（包括同节点重试）按权限恢复默认视图；任务内手动关闭后不再被 Tick 重置。
     if (mission?.status === "PLANNING") setShowBelief(hasTotalIntel(intelAccessTier));
@@ -110,7 +83,7 @@ export function App() {
   return <main className="app-shell">
     <TerminalTopbar title={copy.app.title} subtitle={copy.app.subtitle}
       mark={<div className="brand-mark" aria-label={copy.app.aircraftSilhouette}><img className="brand-aircraft-silhouette" src={f117SideSilhouette} alt="" /></div>}
-      seedInput={seedInput} onSeedInput={setSeedInput} volume={volume} onVolume={setVolume} onTutorial={startTutorial}
+      seedInput={seedInput} onSeedInput={setSeedInput} volume={volume} onVolume={setVolume} onTutorial={tutorial.start}
       simulation={mission.status === "RUNNING" ? simulation : undefined}
       onInitialize={() => {
         dispatch({ type: "NEW_RUN", seed: seedInput });
@@ -141,12 +114,12 @@ export function App() {
             onReturnCampaign={() => { setMapSelection(null); setCampaignView(true); }}
             onOpenDebrief={currentDebrief ? () => setActiveDebrief(currentDebrief) : undefined}
           />}
-    {tutorialActive && <MissionTutorial
-      key={tutorialSessionId}
+    {tutorial.active && <MissionTutorial
+      key={tutorial.session}
       context={tutorialContext}
       mission={mission}
-      onDismiss={() => stopTutorial("DISMISSED")}
-      onComplete={() => stopTutorial("COMPLETED")}
+      onDismiss={tutorial.onDismiss}
+      onComplete={tutorial.onComplete}
     />}
   </main>;
 }

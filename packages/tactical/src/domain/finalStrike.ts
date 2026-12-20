@@ -1,38 +1,12 @@
-import { gameConfig } from "../config/gameConfig";
+import { deployTargetRadars } from "./targetDefense";
 import { SeededRandom } from "../core/SeededRandom";
 import { createRadarOperatorState } from "./radarOperatorAI";
-import type { MissionNodeType, MissionSession, RadarState, RadarType } from "./types";
+import type { MissionNodeType, MissionSession, MissionTarget, RadarState, Vector2 } from "./types";
 
 export interface FinalStrikeContext {
   completedNodeTypes: MissionNodeType[];
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}
-
-function createGuardRadar(
-  id: string,
-  x: number,
-  y: number,
-  range: number,
-  sweepAngleDegrees: number,
-  type: RadarType,
-): RadarState {
-  const [minimum, maximum] = gameConfig.radar.deploymentCoordinateRange;
-  return {
-    id,
-    type,
-    position: {
-      x: clamp(x, minimum, maximum),
-      y: clamp(y, minimum, maximum),
-    },
-    range,
-    sweepAngleDegrees,
-    scanAccumulatorSeconds: 0,
-    scanCount: 0,
-    operator: createRadarOperatorState(),
-  };
+  targets?: readonly MissionTarget[];
+  bases?: readonly Vector2[];
 }
 
 /** 根据整个 Campaign 的既成结果组装最终防空体系。 */
@@ -44,18 +18,15 @@ export function applyFinalStrikeDefense(
   const random = new SeededRandom(`${mission.seed}:FINAL-DEFENSE`);
   const averageRange = mission.radars.reduce((sum, radar) => sum + radar.range, 0)
     / Math.max(1, mission.radars.length);
-  const radars = [...mission.radars];
   const notes: string[] = ["最终目标启用分层防空戒备"];
 
-  const angle = random.range(0, Math.PI * 2);
-  radars.push(createGuardRadar(
-    "FINAL-GUARD",
-    mission.target.position.x + Math.cos(angle) * 145,
-    mission.target.position.y + Math.sin(angle) * 145,
-    averageRange * 0.92,
-    random.range(0, 360),
-    "FIRE_CONTROL",
-  ));
+  const guard: RadarState = {
+    id: "FINAL-GUARD", type: "FIRE_CONTROL", position: mission.target.position,
+    range: averageRange * 0.92, sweepAngleDegrees: random.range(0, 360),
+    scanAccumulatorSeconds: 0, scanCount: 0, operator: createRadarOperatorState(),
+  };
+  const radars = deployTargetRadars(mission.seed, [...mission.radars, guard],
+    context.targets ?? [mission.target], context.bases);
   notes.push("目标区后备火控雷达上线");
 
   if (completed.has("COMMAND_STRIKE")) notes.push("指挥打击战果削弱最终指挥链");

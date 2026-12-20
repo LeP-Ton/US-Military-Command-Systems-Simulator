@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { canEditWaypoint, getPlannedRouteDistance, getRemainingRouteDistance } from "../domain/route";
 import { simulationToMapPosition } from "../domain/mapCoordinates";
 import { distanceBetween, distanceToExtraction } from "../domain/missionRules";
-import type { MissionNodeType, MissionSession, MissionStatus } from "../domain/types";
+import type { MissionNodeType, MissionSession, MissionStatus, Vector2 } from "../domain/types";
 import type { GameAction } from "../game/gameReducer";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { WeatherForecastPanel } from "./WeatherForecastPanel";
@@ -26,6 +26,65 @@ export function ReturnNetworkButton({ running, onReturn }: { running: boolean; o
     title={running ? copy.control.returnNetworkHint : undefined} onClick={onReturn}>{copy.control.returnNetwork}</button>;
 }
 
+interface MissionControlsProps {
+  missionType?: MissionNodeType;
+  status: MissionStatus;
+  running: boolean;
+  onReturn?: () => void;
+  onConfirm?: () => void;
+  canConfirm: boolean;
+  onOpenDebrief?: () => void;
+  children?: ReactNode;
+}
+
+export function MissionControls({ missionType, status, running, onReturn, onConfirm, canConfirm, onOpenDebrief, children }: MissionControlsProps) {
+  const { copy } = useI18n();
+  return <section className="panel-section mission-status">
+    <MissionControlHeader missionType={missionType} status={status} />
+    <div className="button-row">
+      {onReturn && <ReturnNetworkButton running={running} onReturn={onReturn} />}
+      {onConfirm && <button className="primary-button" type="button" data-tutorial="confirm-route"
+        disabled={!canConfirm} onClick={onConfirm}>{copy.control.confirmRoute}</button>}
+      {status === "SUCCESS" && onOpenDebrief &&
+        <button className="secondary-button" onClick={onOpenDebrief}>{copy.control.debriefMission}</button>}
+    </div>
+    {children}
+  </section>;
+}
+
+interface ObjectiveRow {
+  id: string;
+  title: string;
+  position: Vector2;
+  remaining: number;
+  total: number;
+}
+
+export function ObjectivePanel({ mission, targets, fired = mission.target.destroyed, lost }: {
+  mission: MissionSession; targets?: ObjectiveRow[]; fired?: boolean; lost?: boolean;
+}) {
+  const { copy } = useI18n();
+  const distance = (position: Vector2) => distanceBetween(mission.aircraft.position, position).toFixed(0) + " u";
+  return <section className="panel-section objective-section">
+    <div className="section-heading"><span>{copy.control.targetDesignation}</span>
+      <span>{targets ? targets.filter((target) => !target.remaining).length + "/" + targets.length : copy.common.targetName}</span>
+    </div>
+    {targets ? targets.map((target) => <div className="fleet-objective" key={target.id}>
+      <strong>{target.id} · {target.title}</strong>
+      <span>{target.remaining ? <>{copy.fleet.integrity} {target.remaining}/{target.total} · {distance(target.position)}</> : copy.fleet.destroyed}</span>
+    </div>) : <div className={`objective-state ${mission.target.destroyed ? "destroyed" : ""}`}>
+      {mission.target.destroyed ? copy.control.targetDestroyed : copy.control.targetValid}
+    </div>}
+    <div className="objective-meta">
+      {targets ? <div><span>{copy.fleet.recoveryDistance}</span><strong>{distance({
+        x: mission.extractionArea.x + mission.extractionArea.width / 2, y: mission.extractionArea.y + mission.extractionArea.height / 2,
+      })}</strong></div> : <div><span>{mission.target.destroyed ? copy.control.extractionDistance : copy.control.targetDistance}</span>
+        <strong>{mission.target.destroyed ? distanceToExtraction(mission.aircraft.position, mission.extractionArea).toFixed(0) + " u" : distance(mission.target.position)}</strong></div>}
+      <div><span>{copy.control.weaponStatus}</span><strong>{lost ? "—" : fired ? copy.control.weaponReleased : copy.control.weaponReady}</strong></div>
+    </div>
+  </section>;
+}
+
 interface ControlPanelProps {
   mission: MissionSession;
   missionType?: MissionNodeType;
@@ -44,57 +103,28 @@ export function ControlPanel({ mission, missionType, selectedIndex, onSelect, di
   const editable = !readOnly && (mission.status === "PLANNING" || mission.status === "RUNNING");
   const editMode = mission.status === "RUNNING" ? "RUNNING" : "PLANNING";
   const selectedEditable = editable && selectedIndex !== null && canEditWaypoint(mission.route, selectedIndex, editMode);
-  const targetDistance = distanceBetween(mission.aircraft.position, mission.target.position);
-  const extractionDistance = distanceToExtraction(mission.aircraft.position, mission.extractionArea);
   const plannedRouteDistance = getPlannedRouteDistance(mission.route);
   const remainingRouteDistance = getRemainingRouteDistance(mission.route, mission.aircraft.position);
 
   return (
     <aside className="control-panel">
       {chapterControls ?? <>
-      <section className="panel-section mission-status">
-        <MissionControlHeader missionType={missionType} status={mission.status} />
-        <div className="button-row">
-          {(mission.status !== "RUNNING" || !readOnly) && <ReturnNetworkButton running={mission.status === "RUNNING"}
-            onReturn={() => {
-              if (mission.status === "PLANNING") return onOpenCampaign();
-              dispatch({ type: "RETURN_CAMPAIGN" });
-              onSelect(null);
-              onReturnCampaign();
-            }} />}
-          {mission.status === "PLANNING" && (
-            <button
-              className="primary-button"
-              data-tutorial="confirm-route"
-              disabled={mission.route.waypoints.length < 2}
-              onClick={() => dispatch({ type: "START" })}
-            >
-              {copy.control.confirmRoute}
-            </button>
-          )}
-          {(mission.status === "SUCCESS" || mission.status === "FAILED") && (
-            mission.status === "SUCCESS" && onOpenDebrief ? <button className="secondary-button" onClick={onOpenDebrief}>{copy.control.debriefMission}</button> : null
-          )}
-        </div>
-      </section>
-
-      <section className="panel-section objective-section">
-        <div className="section-heading"><span>{copy.control.targetDesignation}</span><span>{copy.common.targetName}</span></div>
-        <div className={`objective-state ${mission.target.destroyed ? "destroyed" : ""}`}>
-          {mission.target.destroyed ? copy.control.targetDestroyed : copy.control.targetValid}
-        </div>
-        <div className="objective-meta">
-          <div><span>{mission.target.destroyed ? copy.control.extractionDistance : copy.control.targetDistance}</span><strong>{(mission.target.destroyed ? extractionDistance : targetDistance).toFixed(0)} u</strong></div>
-          <div><span>{copy.control.weaponStatus}</span><strong>{mission.target.destroyed ? copy.control.weaponReleased : copy.control.weaponReady}</strong></div>
-        </div>
-      </section>
-
+        <MissionControls missionType={missionType} status={mission.status} running={mission.status === "RUNNING"}
+          onReturn={mission.status === "RUNNING" && readOnly ? undefined : () => {
+            if (mission.status === "PLANNING") return onOpenCampaign();
+            dispatch({ type: "RETURN_CAMPAIGN" });
+            onSelect(null);
+            onReturnCampaign();
+          }}
+          onConfirm={mission.status === "PLANNING" ? () => dispatch({ type: "START" }) : undefined}
+          canConfirm={mission.route.waypoints.length >= 2} onOpenDebrief={onOpenDebrief} />
+        <ObjectivePanel mission={mission} />
       </>}
 
       <CollapsibleSection
         className="route-section"
         title={copy.control.waypointSequence}
-        meta={formatWaypointCount(mission.route.waypoints.length - 1, copy.common.countUnit)}
+        meta={formatWaypointCount(mission.route.waypoints.filter((point) => point.kind === "NAVIGATION").length, copy.common.countUnit)}
       >
         <div className="route-distance-summary">
           <div><span>{copy.control.plannedDistance}</span><strong>{plannedRouteDistance.toFixed(0)} u</strong></div>
@@ -145,7 +175,7 @@ export function ControlPanel({ mission, missionType, selectedIndex, onSelect, di
             {copy.control.remove}
           </button>
         </div>
-        <p className="hint">{copy.control.routeHint}</p>
+        {editable && <p className="hint">{copy.control.routeHint}</p>}
       </CollapsibleSection>
 
       <WeatherForecastPanel mission={mission} defaultExpanded={false} />

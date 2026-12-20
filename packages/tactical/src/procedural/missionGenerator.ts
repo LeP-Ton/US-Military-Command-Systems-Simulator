@@ -1,11 +1,13 @@
 import { gameConfig } from "../config/gameConfig";
 import { SeededRandom } from "../core/SeededRandom";
+import { deployTargetRadars } from "../domain/targetDefense";
+import { distanceBetween } from "../domain/missionRules";
 import { createCommanderState } from "../domain/airDefenseCommander";
 import { mapToSimulationPosition } from "../domain/mapCoordinates";
 import { createRadarOperatorState } from "../domain/radarOperatorAI";
 import { generateWeatherForecast } from "../domain/weatherSystem";
 import { radarTypeProfiles } from "../domain/radarTypes";
-import type { ExtractionArea, RadarState, RadarType, TerrainZone, WeatherCell } from "../domain/types";
+import type { ExtractionArea, RadarState, RadarType, TerrainZone, Vector2, WeatherCell } from "../domain/types";
 
 export interface GeneratedMissionContent {
   terrain: TerrainZone[];
@@ -33,8 +35,7 @@ export function generateExtractionArea(seed: string): ExtractionArea {
 
 export function generateMissionContent(seed: string): GeneratedMissionContent {
   const random = new SeededRandom(`${seed}:MISSION-CONTENT`);
-  const radarCoordinateRange = gameConfig.radar.deploymentCoordinateRange;
-  const targetCoordinateRange = gameConfig.mission.targetCoordinateRange;
+  const bounds = targetBounds();
   const terrainCount = random.integer(2, 4);
   const radarCount = random.integer(3, 5);
   const weatherCount = random.integer(1, 2);
@@ -72,13 +73,13 @@ export function generateMissionContent(seed: string): GeneratedMissionContent {
   const radars = Array.from({ length: radarCount }, (_, index): RadarState => {
     const type = typeSequence[index % typeSequence.length]!;
     const profile = radarTypeProfiles[type];
+    // 沿用原任务随机序列的两个取样位，避免改变后续雷达参数和原目标坐标。
+    random.next();
+    random.next();
     return {
       id: `${type === "EARLY_WARNING" ? "EW" : type === "ACQUISITION" ? "ACQ" : "FC"}-${String(index + 1).padStart(2, "0")}`,
       type,
-      position: {
-        x: random.range(...radarCoordinateRange),
-        y: random.range(...radarCoordinateRange),
-      },
+      position: { x: 0, y: 0 },
       range: random.range(...profile.range),
       sweepAngleDegrees: random.range(0, 360),
       scanAccumulatorSeconds: 0,
@@ -86,16 +87,46 @@ export function generateMissionContent(seed: string): GeneratedMissionContent {
       operator: createRadarOperatorState(),
     };
   });
+  const targetPosition = { x: random.range(...bounds.x), y: random.range(...bounds.y) };
+  const target = { id: "COMMAND-BUNKER", position: targetPosition, attackRadius: gameConfig.mission.attackRadius };
   return {
     terrain,
     weather,
     weatherForecast: generateWeatherForecast(seed, weather),
-    radars,
-    targetPosition: {
-      x: random.range(...targetCoordinateRange),
-      y: random.range(...targetCoordinateRange),
-    },
+    radars: deployTargetRadars(seed + "-M01", radars, [target]),
+    targetPosition,
     extractionArea: generateExtractionArea(seed),
     commander: createCommanderState(),
   };
+}
+
+function targetBounds() {
+  const [min, max] = gameConfig.mission.targetCoordinateRatio;
+  const range = (size: number) => [size * min, size * max] as const;
+  return { x: range(gameConfig.world.width), y: range(gameConfig.world.height) };
+}
+
+export interface TargetClearance {
+  origin: Vector2;
+  minimum: number;
+}
+
+// 仅重抽不合规的位置。首目标与额外目标分开取样，保留天气、地形和其他随机流。
+export function generateTargetPositions(seed: string, first: Vector2, count: number, clearance?: TargetClearance) {
+  const bounds = targetBounds();
+  const points: Vector2[] = [];
+  const allowed = (point: Vector2) => (!clearance || distanceBetween(point, clearance.origin) >= clearance.minimum)
+    && points.every((other) => distanceBetween(point, other) >= gameConfig.mission.targetSpacing);
+  if (count > 0 && allowed(first)) points.push(first);
+  if (points.length === count) return points;
+  const corners = bounds.x.flatMap((x) => bounds.y.map((y) => ({ x, y })));
+  const extra = new SeededRandom(seed + ":ADDITIONAL-TARGETS");
+  while (points.length < count) {
+    const random = points.length ? extra : new SeededRandom(seed + ":FIRST-TARGET");
+    const candidates = Array.from({ length: 32 }, () => ({ x: random.range(...bounds.x), y: random.range(...bounds.y) }));
+    const next = candidates.find(allowed) ?? corners.find(allowed);
+    if (!next) throw new Error("地图目标区无法满足基地距离与目标间距");
+    points.push(next);
+  }
+  return points;
 }

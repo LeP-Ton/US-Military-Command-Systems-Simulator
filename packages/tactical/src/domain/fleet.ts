@@ -1,11 +1,10 @@
 import { gameConfig, type AircraftModel } from "../config/gameConfig";
 import { advanceBattlefield, advanceFlight } from "./battlefield";
 import { advanceEngagement, createEngagementState } from "./engagementSystem";
-import { createGameEvent, createMission } from "./factories";
+import { appendEvents, createGameEvent, createMission } from "./factories";
 import { distanceBetween } from "./missionRules";
-import { clampToWorld, moveWaypoint, removeWaypoint, reorderWaypoint } from "./route";
+export { editFlightPlan } from "../game/routeCommands";
 import type { AircraftState, EngagementState, GameEvent, MissionSession, MissionTarget, RouteState, Vector2, Waypoint } from "./types";
-import type { GameAction } from "../game/gameReducer";
 
 export interface Sortie {
   aircraft: AircraftState;
@@ -77,26 +76,6 @@ export function updateRecovery(sortie: Sortie, position: Vector2, recall = false
   };
 }
 
-export function editFlightPlan(route: RouteState, action: GameAction, running: boolean): RouteState {
-  const mode = running ? "RUNNING" : "PLANNING";
-  switch (action.type) {
-    case "ADD_WAYPOINT": {
-      const endIndex = route.waypoints.length - 1;
-      if (running && route.activeWaypointIndex >= endIndex) return route;
-      let id = route.waypoints.length;
-      while (route.waypoints.some((point) => point.id === "nav-" + id)) id += 1;
-      const waypoint: Waypoint = {
-        id: "nav-" + id, kind: "NAVIGATION", status: "PENDING", position: clampToWorld(action.position),
-      };
-      return { ...route, waypoints: [...route.waypoints.slice(0, endIndex), waypoint, route.waypoints[endIndex]] };
-    }
-    case "MOVE_WAYPOINT": return moveWaypoint(route, action.index, action.position, mode);
-    case "REMOVE_WAYPOINT": return removeWaypoint(route, action.index, mode);
-    case "REORDER_WAYPOINT": return reorderWaypoint(route, action.fromIndex, action.toIndex, mode);
-    default: return route;
-  }
-}
-
 /** 飞机按自己的航线飞行和承受告警，天气、雷达扫描及敌方态势整拍只更新一次。 */
 export function stepFleet(field: MissionSession, inputs: readonly SortieInput[], dt: number, model: AircraftModel) {
   const motions = inputs.map((input) => {
@@ -141,7 +120,7 @@ export function stepFleet(field: MissionSession, inputs: readonly SortieInput[],
     };
   });
   return {
-    field: { ...battlefield.mission, events: events.length ? [...field.events, ...events].slice(-200) : field.events },
+    field: { ...battlefield.mission, events: appendEvents(field, events) },
     sorties,
   };
 }

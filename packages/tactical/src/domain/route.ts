@@ -35,7 +35,11 @@ export function canEditWaypoint(route: RouteState, index: number, mode: Waypoint
 }
 
 export function addWaypoint(route: RouteState, waypoint: Waypoint): RouteState {
-  return { ...route, waypoints: [...route.waypoints, waypoint] };
+  // 有固定回收点时在它之前插入，否则追加到单机航线末尾。
+  const waypoints = [...route.waypoints];
+  const end = waypoints.length - (waypoints.at(-1)?.kind === "RECOVERY" ? 1 : 0);
+  waypoints.splice(end, 0, waypoint);
+  return { ...route, waypoints };
 }
 
 export function moveWaypoint(route: RouteState, index: number, position: Vector2, mode: WaypointEditMode = "PLANNING"): RouteState {

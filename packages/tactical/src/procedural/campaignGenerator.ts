@@ -1,10 +1,10 @@
 import { buildNetwork } from "../domain/campaignNetwork";
-import type { CampaignNode, CampaignState, MissionNodeType } from "../domain/types";
+import type { CampaignNode, CampaignState, MissionNodeType, MissionSession } from "../domain/types";
 import { campaignBalance } from "../domain/campaignBalance";
 import { initialMissionEffect } from "../domain/missionCatalog";
 import { generateMissionContent } from "./missionGenerator";
 
-const stageTypes: readonly (readonly MissionNodeType[])[] = [
+export const stageTypes: readonly (readonly MissionNodeType[])[] = [
   ["INTEL", "STRIKE"],
   ["SEAD", "COMMAND_STRIKE"],
   ["INTEL", "STRIKE"],
@@ -12,11 +12,18 @@ const stageTypes: readonly (readonly MissionNodeType[])[] = [
 ];
 
 export function missionPreview(seed: string) {
-  const generated = generateMissionContent(seed);
+  return battlefieldPreview(generateMissionContent(seed));
+}
+
+export function battlefieldPreview(generated: Pick<MissionSession, "radars" | "weather">) {
   return {
     radarDensity: generated.radars.length,
     weather: generated.weather.map((cell) => cell.kind).join(" + "),
   };
+}
+
+export function campaignMissionSeed(seed: string, layer: number, index: number) {
+  return `${seed}:C${layer}-${index}`;
 }
 
 export function generateCampaign(seed: string): CampaignState {
@@ -25,7 +32,7 @@ export function generateCampaign(seed: string): CampaignState {
   let intelOrdinal = 0;
   const nodes = network.nodes.map(({ id, layer, index, position, status }): CampaignNode => {
     const type = stageTypes[layer][index];
-    const missionSeed = `${seed}:${id}`;
+    const missionSeed = campaignMissionSeed(seed, layer, index);
     if (type === "INTEL") {
       intelOrdinal += 1;
       if (intelOrdinal > campaignBalance.maxIntelMissions) {

@@ -1,8 +1,8 @@
 import { campaignBalance as balance } from "./campaignBalance";
 import { applyFinalStrikeDefense } from "./finalStrike";
 import { radarReportsForTier, type IntelAccessTier } from "./intelAccess";
-import { ensureTargetFireControlCoverage } from "./targetDefense";
-import type { MissionNodeType, MissionSession, PersistentEnemyState } from "./types";
+import { deployTargetRadars } from "./targetDefense";
+import type { MissionNodeType, MissionSession, MissionTarget, PersistentEnemyState, Vector2 } from "./types";
 
 export function initialEnemyState(): PersistentEnemyState {
   return { radarCoverageModifier: 1, radarScanRateModifier: 1, commanderCoordinationModifier: 1 };
@@ -31,7 +31,8 @@ export function campaignEffects(completed: readonly MissionNodeType[]) {
 
 interface BattlefieldOptions {
   finalDefense?: MissionNodeType[];
-  protectTarget?: boolean;
+  targets?: readonly MissionTarget[];
+  bases?: readonly Vector2[];
   intelTier?: IntelAccessTier;
 }
 
@@ -46,9 +47,11 @@ export function applyCampaignEffects(
     commanderCoordinationModifier: field.commanderCoordinationModifier * enemy.commanderCoordinationModifier,
   };
   const deployed = options.finalDefense
-    ? applyFinalStrikeDefense(adjusted, { completedNodeTypes: options.finalDefense }) : adjusted;
-  const radars = options.protectTarget
-    ? ensureTargetFireControlCoverage(deployed.radars, deployed.target) : deployed.radars;
+    ? applyFinalStrikeDefense(adjusted, {
+      completedNodeTypes: options.finalDefense, targets: options.targets, bases: options.bases,
+    }) : adjusted;
+  const radars = !options.finalDefense && options.targets
+    ? deployTargetRadars(deployed.seed, deployed.radars, options.targets, options.bases) : deployed.radars;
   const radarIntel = radarReportsForTier(field.seed, radars, options.intelTier ?? 0);
   return { ...deployed, radars, radarIntel };
 }

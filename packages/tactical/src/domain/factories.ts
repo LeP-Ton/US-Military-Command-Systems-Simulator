@@ -7,7 +7,6 @@ import { createInitialRoute, insertionPoint } from "./route";
 import { generateRadarIntel } from "./intelSystem";
 import { createEngagementState } from "./engagementSystem";
 import { advanceWeather } from "./weatherSystem";
-import { ensureTargetFireControlCoverage } from "./targetDefense";
 import type { GameEvent, GameEventType, MissionSession, RunState } from "./types";
 
 export function createMission(seed: string): MissionSession {
@@ -18,7 +17,7 @@ export function createMission(seed: string): MissionSession {
     attackRadius: gameConfig.mission.attackRadius,
     destroyed: false,
   };
-  const radars = ensureTargetFireControlCoverage(generated.radars, target);
+  const { radars } = generated;
   return {
     id: `mission-${seed}`,
     seed: `${seed}-M01`,
@@ -68,7 +67,11 @@ let eventSequence = 0;
 
 /** 恢复存档后同步事件序号，避免新事件与存档中的事件 ID 冲突。 */
 export function syncEventSequenceFromRun(state: RunState): void {
-  const maximum = state.currentMission?.events.reduce((current, event) => {
+  if (state.currentMission) syncMissionEvents(state.currentMission);
+}
+
+export function syncMissionEvents(mission: MissionSession): void {
+  const maximum = mission.events.reduce((current, event) => {
     const sequence = Number(event.id.match(/-(\d+)$/)?.[1] ?? 0);
     return Math.max(current, sequence);
   }, 0) ?? 0;
@@ -90,4 +93,11 @@ export function createGameEvent(
     source,
     data,
   };
+}
+
+const MAX_STORED_EVENTS = 200;
+
+export function appendEvents(mission: MissionSession, events: MissionSession["events"]): MissionSession["events"] {
+  if (events.length === 0) return mission.events;
+  return [...mission.events, ...events].slice(-MAX_STORED_EVENTS);
 }

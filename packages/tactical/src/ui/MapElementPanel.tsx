@@ -41,7 +41,7 @@ export function MapElementPanel({ mission, showBelief, selection, onSelectionCha
 
   return (
     <CollapsibleSection className="map-elements-section" title={copy.mapElements.title}>
-      <CollapsibleSection className="map-element-group" title={copy.mapElements.missionObjectives} meta={overlay ? overlay.aircraft.length + overlay.targets.length + overlay.bases.length : "3"} defaultExpanded={defaultExpandedGroups}>
+      <CollapsibleSection className="map-element-group" title={copy.mapElements.missionElements} meta={overlay ? overlay.aircraft.length + overlay.targets.length + overlay.bases.length : "3"} defaultExpanded={defaultExpandedGroups}>
         <div className="map-element-list">
           {overlay ? <>
             {overlay.aircraft.map(({ id }) => <button key={id} className={buttonClass({ kind: "AIRCRAFT", id })} onClick={() => select({ kind: "AIRCRAFT", id })}>
@@ -51,7 +51,7 @@ export function MapElementPanel({ mission, showBelief, selection, onSelectionCha
               <strong>{label}</strong><span>{copy.mapElements.targetDetail} {attackRadius} u</span>
             </button>)}
             {overlay.bases.map(({ id, label }) => <button key={id} className={buttonClass({ kind: "BASE", id })} onClick={() => select({ kind: "BASE", id })}>
-              <strong>{label}</strong><span>{overlay.baseLabel}</span>
+              <strong>{label}</strong>{label !== overlay.baseLabel && <span>{overlay.baseLabel}</span>}
             </button>)}
           </> : <>
           <button className={buttonClass({ kind: "AIRCRAFT" })} onClick={() => select({ kind: "AIRCRAFT" })}>
@@ -67,12 +67,12 @@ export function MapElementPanel({ mission, showBelief, selection, onSelectionCha
         </div>
       </CollapsibleSection>
 
-      <CollapsibleSection className="map-element-group" title={copy.mapElements.route} meta={mission.route.waypoints.length} defaultExpanded={defaultExpandedGroups}>
+      <CollapsibleSection className="map-element-group" title={copy.mapElements.route} meta={mission.route.waypoints.filter((point) => point.kind === "NAVIGATION").length} defaultExpanded={defaultExpandedGroups}>
         <div className="map-element-list">
           {mission.route.waypoints.map((waypoint, index) => (
             <button key={waypoint.id} className={buttonClass({ kind: "WAYPOINT", id: waypoint.id })} onClick={() => select({ kind: "WAYPOINT", id: waypoint.id })}>
-              <strong>{index === 0 ? "INS" : `WP-${String(index).padStart(2, "0")}`} · {copy.mapElements.waypoint}</strong>
-              <span>{copy.enums.waypointStatus[waypoint.status]} · {copy.mapElements.navigationPoint}</span>
+              <strong>{index === 0 ? "INS" : waypoint.kind === "RECOVERY" ? "RTN" : `WP-${String(index).padStart(2, "0")}`} · {copy.mapElements.waypoint}</strong>
+              <span>{copy.enums.waypointStatus[waypoint.status]} · {waypoint.kind === "RECOVERY" ? overlay?.baseLabel ?? copy.fleet.base : copy.mapElements.navigationPoint}</span>
             </button>
           ))}
         </div>

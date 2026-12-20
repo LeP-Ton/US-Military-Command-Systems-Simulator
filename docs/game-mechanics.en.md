@@ -144,7 +144,7 @@ distance from Fire Control to target center + target attack radius
 ≤ real Fire Control range - 20 u
 ```
 
-If the existing deployment fails this condition, only the Fire Control nearest the target is moved, preserving its Seed-generated relative bearing. This check runs after SEAD range reduction and the Final Strike target-area guard has been added.
+Placement uses actual ranges after SEAD and includes the Final Strike guard. Fire Control sites can cover multiple attack areas. Additional sites with independent sweep angles cover remaining targets. Acquisition and Early Warning sites are placed within 95% of their actual range and 36% of the shorter map dimension from a target. All sites stay at least 60 u from every target center and 100 u apart. Fire Control pairs require 150 u of separation.
 
 Full coverage only guarantees that an attacking aircraft is inside one Fire Control radar's real range. Narrow beams, probability, aircraft aspect, terrain, and weather still determine whether consecutive Contacts occur.
 
@@ -311,7 +311,7 @@ Each base mission generates:
 
 SEAD, STRIKE, COMMAND STRIKE, and the Final Strike target-area guard are applied before limited intelligence is regenerated against the final radar deployment.
 
-The map is `1000×1000 u` with a `100 u` grid. All player-visible map coordinates use the lower-left corner as `(0,0)`, with X increasing rightward and Y upward. F-117 insertion is fixed at `(100,100)`, so it appears in the lower-left. Each mission uses an independent `<Node Seed>:EXTRACTION` random stream to choose one `100×100 u` extraction zone with equal probability from centers `(100,900)`, `(900,900)`, and `(900,100)`, placing the candidates in the upper-left, upper-right, and lower-right respectively. Both target-center axes are generated within `300–700`, with a `50 u` attack radius. Every initial, Final Strike, and redeployed radar center is constrained to `200–800` on both axes. Radars require no clearance from insertion or extraction, and their coverage may extend into either area. Canvas storage still uses a top-left origin, but generation inputs, waypoint lists, flight telemetry, debrief coordinates, and weather forecasts are converted at the boundary to the lower-left-origin convention. Final preparation guarantees one Fire Control radar fully covers the target attack zone with `20 u` margin.
+The map is `1000×1000 u` with a `100 u` grid. All player-visible map coordinates use the lower-left corner as `(0,0)`, with X increasing rightward and Y upward. F-117 insertion is fixed at `(100,100)`, so it appears in the lower-left. Each mission uses an independent `<Node Seed>:EXTRACTION` random stream to choose one `100×100 u` extraction zone with equal probability from centers `(100,900)`, `(900,900)`, and `(900,100)`, placing the candidates in the upper-left, upper-right, and lower-right respectively. Both target-center axes are generated within `300–700`, with a `50 u` attack radius. Radar sites favor the middle 20%–80% interval of each map axis and can extend toward the map edges when necessary. Fire Control coverage excludes insertion. Early Warning and Acquisition can cover insertion. Extraction has no clearance requirement. Canvas storage still uses a top-left origin, but generation inputs, waypoint lists, flight telemetry, debrief coordinates, and weather forecasts are converted at the boundary to the lower-left-origin convention. Final preparation guarantees one Fire Control radar fully covers the target attack zone with `20 u` margin.
 
 Named sub-Seeds isolate systems:
 

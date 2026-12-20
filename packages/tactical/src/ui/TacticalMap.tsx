@@ -7,7 +7,7 @@ import type { GameAction } from "../game/gameReducer";
 import f117TopSilhouette from "../assets/f117-top-silhouette.png";
 import type { MapElementSelection } from "./mapSelection";
 import type { MapOverlay } from "./mapOverlay";
-import { traceRoute } from "./routePath";
+import { drawRoute, type RouteObstacle } from "./routePath";
 import { useI18n } from "../i18n/I18n";
 import {
   getSelectionCornerSegments,
@@ -202,6 +202,17 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
       context.translate(metrics.offsetX, metrics.offsetY);
       context.scale(metrics.scale, metrics.scale);
 
+      const obstacles: RouteObstacle[] = [];
+      const reserve = (x: number, y: number, width: number, height: number) => {
+        const s = metrics.scale;
+        obstacles.push({ x: x * s, y: y * s, width: width * s, height: height * s });
+      };
+      // 仅为本视图真正绘出的标注让位，避免箭头间隙泄露未知雷达位置。
+      const drawLabel = (label: string, x: number, y: number) => {
+        context.fillText(label, x, y);
+        reserve(x, y - 12, context.measureText(label).width, 16);
+      };
+
       context.strokeStyle = "rgba(75, 133, 116, 0.18)";
       context.lineWidth = 1 / metrics.scale;
       for (let value = 0; value <= gameConfig.world.width; value += gameConfig.world.gridStep) {
@@ -328,7 +339,8 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
           mapCenterMarkerSize,
         );
         context.font = "12px monospace";
-        context.fillText(
+        reserve(target.position.x - 7, target.position.y - 7, 14, 14);
+        drawLabel(
           target.label,
           target.position.x + mapCenterMarkerSize,
           overlay ? target.position.y - 19 : target.position.y + 4,
@@ -343,7 +355,7 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
         context.strokeRect(terrain.x, terrain.y, terrain.width, terrain.height);
         context.fillStyle = "#718f7e";
         context.font = "13px monospace";
-        context.fillText(copy.canvas.terrainMasking, terrain.x + 10, terrain.y + 22);
+        drawLabel(copy.canvas.terrainMasking, terrain.x + 10, terrain.y + 22);
       });
 
       if (!showBelief) mission.radarIntel.forEach((report) => {
@@ -378,7 +390,8 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
         context.fillStyle = "#e4bd63";
         context.font = "12px monospace";
         const identificationMark = report.level === "CONFIRMED" && report.positionErrorRadius === 0 ? "" : "?";
-        context.fillText(
+        reserve(position.x - 9, position.y - 9, 18, 18);
+        drawLabel(
           `${report.radarId}${identificationMark} ${copy.enums.radarType[report.radarType]} ${copy.enums.radarIntelLevel[report.level]}`,
           position.x + mapCenterMarkerSize,
           position.y + 4,
@@ -411,7 +424,8 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
           mapCenterMarkerSize,
         );
         context.font = "12px monospace";
-        context.fillText(
+        reserve(radar.position.x - 7, radar.position.y - 7, 14, 14);
+        drawLabel(
           `${radar.id} ${copy.enums.radarType[radar.type]} ${copy.enums.operatorMode[radar.operator.mode]}`,
           radar.position.x + mapCenterMarkerSize,
           radar.position.y + 4,
@@ -452,20 +466,37 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
         context.fillText(copy.canvas.commandTarget, target.x + 22, target.y - 18);
       }
 
-      context.beginPath();
-      traceRoute(context, mission.route.waypoints);
-      context.strokeStyle = "rgba(98, 211, 178, 0.7)";
-      context.lineWidth = 3 / metrics.scale;
-      context.setLineDash([10 / metrics.scale, 7 / metrics.scale]);
-      context.stroke();
-      context.setLineDash([]);
-
       const firstWaypoint = mission.route.waypoints[0];
       const lastWaypoint = mission.route.waypoints.at(-1);
       const sameBase = Boolean(overlay && firstWaypoint && lastWaypoint?.kind === "RECOVERY" &&
         firstWaypoint.position.x === lastWaypoint.position.x && firstWaypoint.position.y === lastWaypoint.position.y);
-      mission.route.waypoints.forEach((waypoint, index) => {
-        if (sameBase && waypoint.kind === "RECOVERY") return;
+      const markers = mission.route.waypoints.flatMap((waypoint, index) => {
+        if (sameBase && waypoint.kind === "RECOVERY") return [];
+        const { x, y } = waypoint.position;
+        const label = index === 0 ? sameBase ? "INS / RTN" : "INS" : waypoint.kind === "RECOVERY" ? "RTN" : String(index).padStart(2, "0");
+        const labelY = y + (overlay && index === 0 ? 18 : 5);
+        reserve(x - 14, y - 14, 28, 28);
+        reserve(x + 16, labelY - 13, label.length * 8.5, 16);
+        return [{ waypoint, index, label, labelY }];
+      });
+      if (aircraftImage) reserve(mission.aircraft.position.x - 24, mission.aircraft.position.y - 24, 48, 48);
+      const plotted = (overlay?.aircraft ?? [])
+        .filter((aircraft) => aircraft.active || aircraft.id === overlay?.selectedAircraftId)
+        .sort((left, right) => Number(left.id === overlay?.selectedAircraftId) - Number(right.id === overlay?.selectedAircraftId))
+        .map((aircraft, index, all) => {
+          const { x, y } = aircraft.state.position;
+          // 同一编队可重叠，错开标签，并为编号和机身预留空间。
+          const overlapping = all.slice(0, index).filter(({ state }) =>
+            Math.hypot(x - state.position.x, y - state.position.y) < 25,
+          ).length;
+          const labelY = y - 6 - overlapping * 15;
+          reserve(x - 18, y - 18, 36, 36);
+          reserve(x + 16, labelY - 12, aircraft.id.length * 8, 15);
+          return { ...aircraft, labelY };
+        });
+      // 飞行中的战场更新已触发重绘，沿用浏览器时间，不另启模拟时钟。
+      drawRoute(context, mission, metrics.scale, obstacles, reduceMotion ? undefined : timestampMs);
+      for (const { waypoint, index, label, labelY } of markers) {
         const completed = waypoint.status === "COMPLETED";
         const selected = index === selectedIndex || Boolean(sameBase && index === 0 && selectedIndex === mission.route.waypoints.length - 1);
         context.beginPath();
@@ -477,15 +508,11 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
         context.stroke();
         context.fillStyle = "#cfe8df";
         context.font = "14px monospace";
-        const label = index === 0 ? sameBase ? "INS / RTN" : "INS" : waypoint.kind === "RECOVERY" ? "RTN" : String(index).padStart(2, "0");
-        context.fillText(label, waypoint.position.x + 16, waypoint.position.y + (overlay && index === 0 ? 18 : 5));
-      });
+        context.fillText(label, waypoint.position.x + 16, labelY);
+      }
 
       if (aircraftImage) drawAircraft(context, aircraftImage, mission.aircraft.position, mission.aircraft.headingDegrees);
-      const plotted = (overlay?.aircraft ?? [])
-        .filter((aircraft) => aircraft.active || aircraft.id === overlay?.selectedAircraftId)
-        .sort((left, right) => Number(left.id === overlay?.selectedAircraftId) - Number(right.id === overlay?.selectedAircraftId));
-      for (const [index, aircraft] of plotted.entries()) {
+      for (const aircraft of plotted) {
         const { position, headingDegrees } = aircraft.state;
         const color = aircraft.id === overlay?.selectedAircraftId ? "#f2bd4a" : "#79daca";
         context.save();
@@ -502,11 +529,7 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
         context.restore();
         context.fillStyle = color;
         context.font = "13px monospace";
-        // 同一编队可在画布上重叠，错开标签，保留各机的实际位置。
-        const overlapping = plotted.slice(0, index).filter(({ state }) =>
-          Math.hypot(position.x - state.position.x, position.y - state.position.y) < 25,
-        ).length;
-        context.fillText(aircraft.id, position.x + 16, position.y - 6 - overlapping * 15);
+        context.fillText(aircraft.id, position.x + 16, aircraft.labelY);
       }
 
       const selectionHighlight = mapSelection

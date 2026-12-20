@@ -3,11 +3,36 @@ import { distanceBetween, isInsideExtraction } from "../domain/missionRules";
 import type { MissionSession } from "../domain/types";
 import { useI18n } from "../i18n/I18n";
 
+export function useMissionTutorial(storageKey: string) {
+  const [active, setActive] = useState(() => {
+    try {
+      return localStorage.getItem(storageKey) === null;
+    } catch {
+      return true;
+    }
+  });
+  const [session, setSession] = useState(0);
+  function start() {
+    setSession((value) => value + 1);
+    setActive(true);
+  }
+  function stop(status: "COMPLETED" | "DISMISSED") {
+    try {
+      localStorage.setItem(storageKey, status);
+    } catch {
+      // 引导偏好独立于任务存档，浏览器禁用存储时仍可退出。
+    }
+    setActive(false);
+  }
+  return { active, session, start, onDismiss: () => stop("DISMISSED"), onComplete: () => stop("COMPLETED") };
+}
+
 export type TutorialContext = "CAMPAIGN" | "PLANNING" | "RUNNING" | "RESULT" | "INTELLIGENCE" | "DEBRIEF";
 
 interface MissionTutorialProps {
   context: TutorialContext;
-  mission: MissionSession;
+  mission?: MissionSession;
+  fleetReady?: boolean;
   onDismiss: () => void;
   onComplete: () => void;
 }
@@ -48,21 +73,22 @@ function normalizeStep(index: number, context: TutorialContext): number {
  * 在真实任务界面上运行的情境式引导。组件只观察页面与任务状态，不派发任何游戏动作，
  * 高亮区域仍保持可点击，因此玩家始终是在正式任务规则下完成教学步骤。
  */
-export function MissionTutorial({ context, mission, onDismiss, onComplete }: MissionTutorialProps) {
+export function MissionTutorial({ context, mission, fleetReady, onDismiss, onComplete }: MissionTutorialProps) {
   const { copy } = useI18n();
   const [stepIndex, setStepIndex] = useState(() => getInitialStep(context));
   const [focusRect, setFocusRect] = useState<FocusRect | null>(null);
   const resolvedStepIndex = normalizeStep(stepIndex, context);
   const step = tutorialSteps[resolvedStepIndex];
   const routeChecks = useMemo(() => {
+    if (!mission || fleetReady !== undefined) return { target: false, extraction: false };
     const plannedWaypoints = mission.route.waypoints.slice(1);
     const finalWaypoint = plannedWaypoints[plannedWaypoints.length - 1];
     return {
       target: plannedWaypoints.some((waypoint) => distanceBetween(waypoint.position, mission.target.position) <= mission.target.attackRadius),
       extraction: finalWaypoint ? isInsideExtraction(finalWaypoint.position, mission.extractionArea) : false,
     };
-  }, [mission.extractionArea, mission.route.waypoints, mission.target.attackRadius, mission.target.position]);
-  const routeReady = routeChecks.target && routeChecks.extraction;
+  }, [fleetReady, mission?.extractionArea, mission?.route.waypoints, mission?.target]);
+  const routeReady = fleetReady ?? (routeChecks.target && routeChecks.extraction);
 
   useEffect(() => {
     if (resolvedStepIndex !== stepIndex) setStepIndex(resolvedStepIndex);
@@ -167,6 +193,8 @@ export function MissionTutorial({ context, mission, onDismiss, onComplete }: Mis
 
   const isSuspended = context === "INTELLIGENCE" || context === "DEBRIEF";
   const stepCopy = copy.tutorial.steps[step.id as TutorialStepId];
+  const body = fleetReady !== undefined && (step.id === "map" || step.id === "route" || step.id === "launch" || step.id === "execution")
+    ? copy.fleet[step.id] : stepCopy.body;
   const canGoBack = resolvedStepIndex > 0 && tutorialSteps[resolvedStepIndex - 1]?.context === step.context;
   const logicalViewport = document.querySelector<HTMLElement>(".viewport-scaler");
   const logicalViewportWidth = logicalViewport?.clientWidth ?? window.innerWidth;
@@ -200,10 +228,14 @@ export function MissionTutorial({ context, mission, onDismiss, onComplete }: Mis
         <span>{resolvedStepIndex + 1} / {tutorialSteps.length}</span>
       </div>
       <div className="tutorial-body">
-        <p>{isSuspended ? copy.tutorial.suspendedBody : stepCopy.body}</p>
+        <p>{isSuspended ? copy.tutorial.suspendedBody : body}</p>
         {!isSuspended && step.id === "route" && <ul className="tutorial-route-checks">
-          <li className={routeChecks.target ? "complete" : ""}>{routeChecks.target ? "◆" : "◇"} {copy.tutorial.routeTarget}</li>
-          <li className={routeChecks.extraction ? "complete" : ""}>{routeChecks.extraction ? "◆" : "◇"} {copy.tutorial.routeExtraction}</li>
+          {fleetReady !== undefined
+            ? <li className={routeReady ? "complete" : ""}>{routeReady ? "◆" : "◇"} {copy.fleet.routeReady}</li>
+            : <>
+              <li className={routeChecks.target ? "complete" : ""}>{routeChecks.target ? "◆" : "◇"} {copy.tutorial.routeTarget}</li>
+              <li className={routeChecks.extraction ? "complete" : ""}>{routeChecks.extraction ? "◆" : "◇"} {copy.tutorial.routeExtraction}</li>
+            </>}
         </ul>}
       </div>
       <footer className="tutorial-actions">

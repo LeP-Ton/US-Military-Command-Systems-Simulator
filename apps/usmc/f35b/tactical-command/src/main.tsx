@@ -4,13 +4,13 @@ import { createRoot } from "react-dom/client";
 import type { Caption } from "@usaf/sim-core";
 import {
   CampaignNetwork, EnemyEffects, CollapsibleSection, ReturnNetworkButton, FleetTerminal, I18nProvider, ViewportScaler, baseArea, createFlightPlan, createSortie,
-  editFlightPlan, playable, getIntelAccessTier, hasTotalIntel, IntelAccessIndicator, MissionBriefing, missionEffectKey, missionPreview, useBattleClock, useFleetCampaign, useI18n,
+  battlefieldPreview, editFlightPlan, playable, getIntelAccessTier, hasTotalIntel, IntelAccessIndicator, MissionBriefing, missionEffectKey, useBattleClock, useFleetCampaign, useI18n,
 } from "@usaf/tactical";
 import type { FleetTacticalView } from "@usaf/tactical";
 import "@usaf/tactical/styles.css";
 import {
   available, baseIds, campaignStatus, capacityUsed, dispatch, editAirborneRoute, endAction, endMission,
-  freshCampaign, healthOf, battlefieldFor, missionSeed, missionFor, networkFor, remainingStages, objectiveView, prepare, reassignRecovery, recoveryAvailable,
+  freshCampaign, healthOf, battlefieldFor, missionFor, networkFor, remainingStages, objectiveView, prepare, reassignRecovery, recoveryAvailable,
   model, restoreCampaign, executeSupport, supportAvailable, enemyFor, secondsLeft, sites, start, tick, updateDraft,
 } from "./game";
 import { closureThreshold } from "./baseSupport";
@@ -39,11 +39,9 @@ function App() {
   const running = Boolean(action);
   const tier = getIntelAccessTier(network);
   const battlefield = useMemo(
-    () => action?.battlefield ?? result?.snapshot?.battlefield ??
-      (deployment || inspecting ? battlefieldFor(state, mission.id) : undefined),
-    [action, result, deployment, inspecting, state, mission.id],
+    () => action?.battlefield ?? result?.snapshot?.battlefield ?? battlefieldFor(state, mission.id),
+    [action, result, state, mission.id],
   );
-  const preview = useMemo(() => missionPreview(missionSeed(state.seed, mission.id)), [state.seed, mission.id]);
   const simulation = useBattleClock(running, setState, tick);
 
   function selectAircraft(id: string) {
@@ -237,7 +235,7 @@ function App() {
           ? t("机队全部损失。", "All aircraft lost.")
           : t("剩余时段不足以完成所有阶段。", "Too few windows to finish the remaining stages.")}</p>}
         {!support ? <>
-          <MissionBriefing nodes={nodes} selected={selectedNode} code={selectedNode.code} preview={preview} />
+          <MissionBriefing nodes={nodes} selected={selectedNode} code={selectedNode.code} preview={battlefieldPreview(battlefield)} />
           <button className="primary-button" type="button"
             disabled={selectedNode.status !== "LOCKED" && !available(state, selected)}
             onClick={() => {

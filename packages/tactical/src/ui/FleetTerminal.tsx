@@ -1,7 +1,8 @@
+import { DebriefWorkspace } from "./workspaces/DebriefWorkspace";
 import { IntelligenceWorkspace } from "./workspaces/IntelligenceWorkspace";
 import { useState, type ReactNode } from "react";
 import { useGameAudio } from "../audio/useGameAudio";
-import type { MissionSession, Vector2 } from "../domain/types";
+import type { MissionDebrief, MissionSession, ThreatStage, Vector2 } from "../domain/types";
 import type { GameAction } from "../game/gameReducer";
 import type { SimulationSpeed } from "../game/useSimulationSpeed";
 import { useI18n } from "../i18n/I18n";
@@ -14,6 +15,8 @@ export interface FleetTacticalView {
   mission: MissionSession;
   overlay: MapOverlay;
   controls: ReactNode;
+  alarmStage?: ThreatStage;
+  debrief?: { record: MissionDebrief; picker: ReactNode; onClose: () => void };
   telemetry?: ReactNode;
   flightTelemetry: FlightTelemetry;
   dispatch: (action: GameAction) => void;
@@ -25,7 +28,7 @@ export interface FleetTacticalView {
   selectAircraft: (id: string) => void;
 }
 
-export function FleetTerminal({ chapter, subtitle, seed, onReset, running, simulation, view, network }: {
+export function FleetTerminal({ chapter, subtitle, seed, onReset, running, simulation, view, network, onTutorial }: {
   chapter: string;
   subtitle: string;
   seed: string;
@@ -34,25 +37,36 @@ export function FleetTerminal({ chapter, subtitle, seed, onReset, running, simul
   simulation: SimulationSpeed;
   view?: FleetTacticalView;
   network: ReactNode;
+  onTutorial?: () => void;
 }) {
   const { language } = useI18n();
   const t = (zh: string, en: string) => language === "zh" ? zh : en;
   const [seedInput, setSeedInput] = useState(seed);
-  const { volume, setVolume } = useGameAudio(view?.mission);
+  const { volume, setVolume } = useGameAudio(view?.debrief || view?.onClosePreview ? undefined : view?.mission, view?.alarmStage);
   return <main className="app-shell">
     <TerminalTopbar title={chapter + t(" 战术指挥系统", " TACTICAL COMMAND SYSTEM")} subtitle={subtitle}
       mark={<div className="brand-mark fleet-brand" aria-hidden="true">{chapter}</div>}
       seedInput={seedInput} onSeedInput={setSeedInput} volume={volume} onVolume={setVolume}
       disableInitialize={running} onInitialize={() => onReset(seedInput.trim().slice(0, 36))}
-      simulation={running ? simulation : undefined}
+      onTutorial={onTutorial} simulation={running ? simulation : undefined}
     />
-    {view ? <FleetWorkspace key={view.mission.id + view.overlay.selectedAircraftId} view={view} /> : network}
+    {view ? <FleetWorkspace key={view.mission.id + (view.debrief ? "debrief" : view.overlay.selectedAircraftId)} view={view} /> : network}
   </main>;
 }
 
 function FleetWorkspace({ view }: { view: FleetTacticalView }) {
   const [selectedIndex, onSelect] = useState<number | null>(null);
   const [mapSelection, setMapSelection] = useState<MapElementSelection | null>(null);
+  const selectElement = (selection: MapElementSelection | null) => {
+    if (selection?.kind === "AIRCRAFT" && selection.id && selection.id !== view.overlay.selectedAircraftId) {
+      view.selectAircraft(selection.id);
+    }
+    setMapSelection(selection);
+  };
+  if (view.debrief) return <DebriefWorkspace
+    debrief={view.debrief.record} overlay={view.overlay} picker={view.debrief.picker}
+    mapSelection={mapSelection} onMapSelectionChange={selectElement} onClose={view.debrief.onClose}
+  />;
   if (view.onClosePreview) return <IntelligenceWorkspace
     mission={view.mission} overlay={view.overlay} showBelief={Boolean(view.showBelief)}
     mapSelection={mapSelection} onMapSelectionChange={setMapSelection} onClose={view.onClosePreview}
@@ -65,12 +79,7 @@ function FleetWorkspace({ view }: { view: FleetTacticalView }) {
     mission={view.mission} overlay={view.overlay} chapterControls={view.controls} chapterTelemetry={view.telemetry} flightTelemetry={view.flightTelemetry}
     showBelief={Boolean(view.showBelief)} canUseAiDebug={Boolean(view.canUseAiDebug)} onToggleBelief={() => view.toggleBelief?.()}
     onOpenCampaign={() => view.dispatch({ type: "RETURN_CAMPAIGN" })} onReturnCampaign={() => undefined}
-    mapSelection={mapSelection} onMapSelectionChange={(selection) => {
-      if (selection?.kind === "AIRCRAFT" && selection.id && selection.id !== view.overlay.selectedAircraftId) {
-        view.selectAircraft(selection.id);
-      }
-      setMapSelection(selection);
-    }}
+    mapSelection={mapSelection} onMapSelectionChange={selectElement}
     dispatch={dispatch} selectedIndex={selectedIndex} onSelect={onSelect} readOnly={view.readOnly}
   />;
 }

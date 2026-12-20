@@ -221,7 +221,13 @@ export function missionSeed(seed: string, id: MissionId) {
 }
 
 export function battlefieldFor(state: State, id: MissionId) {
-  return applyCampaignEffects(createFleetBattlefield(missionSeed(state.seed, id)), enemyFor(state), {
+  const field = createFleetBattlefield(missionSeed(state.seed, id));
+  const targets = objectiveView(state, id);
+  const bases = baseIds.map((key) => sites[key].point);
+  // 转场没有打击目标，以地图中心作为部署参照，不为玩家新增目标。
+  const reference = targets[0] ?? { ...field.target, position: sectorPoint(50, 50) };
+  return applyCampaignEffects({ ...field, target: reference }, enemyFor(state), {
+    targets: targets.length ? targets : [reference], bases,
     intelTier: getIntelAccessTier(networkFor(state)),
   });
 }

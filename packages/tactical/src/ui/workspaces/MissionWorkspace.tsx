@@ -87,7 +87,7 @@ export function MissionWorkspace(props: MissionWorkspaceProps) {
         <div><dt>{copy.mission.coordinates}</dt><dd>{aircraftMapPosition.x.toFixed(1)}, {aircraftMapPosition.y.toFixed(1)}</dd></div>
         <div><dt>{copy.mission.heading}</dt><dd>{grounded ? "—" : `${mission.aircraft.headingDegrees.toFixed(0)}°`}</dd></div>
         <div><dt>{copy.mission.speed}</dt><dd>{(grounded ? 0 : mission.aircraft.speed).toFixed(2)} u/s</dd></div>
-        <div><dt>{copy.mission.weatherSpeedLoss}</dt><dd>{weatherSpeedFactor < 1 ? `${((1 - weatherSpeedFactor) * 100).toFixed(0)}%` : copy.common.none}</dd></div><div><dt>{copy.mission.currentWaypoint}</dt><dd>{activeWaypoint ? `WP-${mission.route.activeWaypointIndex}` : "—"}</dd></div>
+        <div><dt>{copy.mission.weatherSpeedLoss}</dt><dd>{weatherSpeedFactor < 1 ? `${((1 - weatherSpeedFactor) * 100).toFixed(0)}%` : copy.common.none}</dd></div><div><dt>{copy.mission.currentWaypoint}</dt><dd>{activeWaypoint?.kind === "RECOVERY" ? "RTN" : activeWaypoint ? `WP-${String(mission.route.activeWaypointIndex).padStart(2, "0")}` : "—"}</dd></div>
       </dl></CollapsibleSection>
       <CollapsibleSection title={copy.mission.missionIntel} defaultExpanded={false}><dl className="telemetry-grid">
         <div><dt>{copy.mission.knownRadarIntel}</dt><dd>{formatCount(visibleRadarIntel.length, copy.common.countUnit)}</dd></div>
@@ -99,7 +99,10 @@ export function MissionWorkspace(props: MissionWorkspaceProps) {
       {showBelief && <CollapsibleSection className="debug-group" title={copy.mission.enemySystemState} meta={copy.mission.internal} defaultExpanded={false}>
         <CollapsibleSection className="event-section" title={copy.mission.structuredEvents} meta={mission.events.length}><ol className="event-list">
           {recentEvents.length === 0 && <li className="empty-event">{copy.mission.waitingEvents}</li>}
-          {recentEvents.map((event) => <li key={event.id}><time>{(event.timestamp / 1000).toFixed(1).padStart(5, "0")}</time><span>{copy.enums.eventType[event.type]}</span></li>)}
+          {recentEvents.map((event) => <li key={event.id}><time>{(event.timestamp / 1000).toFixed(1).padStart(5, "0")}</time><span>
+            {props.overlay && event.source !== "PLAYER" && event.source + " · "}
+            {props.overlay && event.type === "EXTRACTION" ? copy.fleet.recovered : copy.enums.eventType[event.type]}
+          </span></li>)}
         </ol></CollapsibleSection>
         <CollapsibleSection className="commander-section" title={copy.mission.airDefenseCommander} meta={`${copy.mission.awareness} ${mission.awareness.value.toFixed(0)}%`}>
           <EnemyStateSummary mission={mission} density="detailed" />

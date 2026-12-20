@@ -21,8 +21,14 @@ export const gameConfig = {
     waypointHitRadius: 18,
   },
   radar: {
-    /** 所有新生成及重新部署雷达的中心坐标范围。 */
-    deploymentCoordinateRange: [200, 800] as const,
+    // 先尝试地图内圈，贴边目标和前进基地发生冲突时允许沿目标周围向外寻找。
+    deployment: {
+      edgeRatio: 0.2,
+      targetClearance: 60,
+      spacing: 100,
+      fireControlSpacing: 150,
+      coverageMargin: 20,
+    },
     baseDetectionProbability: 0.46,
     contactLifetimeMs: 8000,
     minErrorRadius: 16,
@@ -86,7 +92,8 @@ export const gameConfig = {
   mission: {
     attackRadius: 50,
     attackAwarenessGain: 34,
-    targetCoordinateRange: [300, 700] as const,
+    targetCoordinateRatio: [0.3, 0.7] as const,
+    targetSpacing: 150,
     extractionSize: 100,
     /** 玩家地图坐标，表示撤离区中心；任务生成时根据独立子 Seed 等概率选择。 */
     extractionCenters: [

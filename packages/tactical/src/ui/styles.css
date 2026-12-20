@@ -370,3 +370,9 @@ button:disabled { opacity: 0.32; cursor: not-allowed; }
 [data-compact] .collapsible-heading { font-size: 13px; }
 [data-compact] .waypoint-list { max-height: none; }
 [data-compact] .waypoint-coordinate, [data-compact] .waypoint-state, [data-compact] .telemetry-grid dt, [data-compact] .telemetry-grid dd { font-size: 12px; }
+
+.fleet-pick button[data-threat] { border-color: #eba74a; }
+.fleet-pick button[data-threat] strong { display: block; color: #ffc665; margin-top: 3px; }
+.fleet-pick button[data-threat="MISSILE_INBOUND"] { border-color: #ff7666; background: #371b18; }
+.fleet-pick button[data-threat="MISSILE_INBOUND"] strong { color: #ff9384; }
+[data-compact] .mission-tutorial { position: fixed; max-width: calc(100vw - 48px); max-height: 40vh; overflow-y: auto; }

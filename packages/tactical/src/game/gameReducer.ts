@@ -1,25 +1,14 @@
-import { applyCampaignEffects, applyMissionEffect } from "../domain/campaignEffects";
+import { prepareAirMission } from "../domain/airMission";
+import { applyMissionEffect } from "../domain/campaignEffects";
 import { applyProgress, playable, progressFromNodes, recordOutcome } from "../domain/campaignNetwork";
 import { gameConfig } from "../config/gameConfig";
 import { advanceBattlefield, advanceFlight } from "../domain/battlefield";
-import { createGameEvent, createMission, createRun } from "../domain/factories";
+import { appendEvents, createGameEvent, createRun } from "../domain/factories";
 import { canAttackTarget, isInsideExtraction } from "../domain/missionRules";
 import { getIntelAccessTier } from "../domain/intelAccess";
 import { advanceEngagement } from "../domain/engagementSystem";
-import {
-  addWaypoint,
-  moveWaypoint,
-  removeWaypoint,
-  reorderWaypoint,
-} from "../domain/route";
+import { editFlightPlan, routeEditEvents } from "./routeCommands";
 import type { CampaignNode, MissionSession, RunState, Vector2 } from "../domain/types";
-
-const MAX_STORED_EVENTS = 200;
-
-function appendEvents(mission: MissionSession, events: MissionSession["events"]): MissionSession["events"] {
-  if (events.length === 0) return mission.events;
-  return [...mission.events, ...events].slice(-MAX_STORED_EVENTS);
-}
 
 export type GameAction =
   | { type: "NEW_RUN"; seed: string }
@@ -42,13 +31,9 @@ function getEditMode(state: RunState): "PLANNING" | "RUNNING" | undefined {
  * 节点选择与只读预览共用这条路径，避免遗漏情报与任务成果带来的防空削弱。
  */
 export function prepareCampaignMission(state: RunState, node: CampaignNode): MissionSession {
-  return applyCampaignEffects(createMission(node.missionSeed), state.enemyState, {
-    protectTarget: true,
-    intelTier: getIntelAccessTier(state.campaign),
-    finalDefense: node.type === "FINAL_STRIKE" ? state.campaign.nodes
-      .filter((candidate) => candidate.status === "COMPLETED")
-      .map((candidate) => candidate.type) : undefined,
-  });
+  const finalDefense = node.type === "FINAL_STRIKE" ? state.campaign.nodes
+    .filter((candidate) => candidate.status === "COMPLETED").map((candidate) => candidate.type) : undefined;
+  return prepareAirMission(node.missionSeed, state.enemyState, getIntelAccessTier(state.campaign), finalDefense).battlefield;
 }
 
 export function gameReducer(state: RunState, action: GameAction): RunState {
@@ -101,68 +86,15 @@ export function gameReducer(state: RunState, action: GameAction): RunState {
         enemyState: succeeded ? applyMissionEffect(state.enemyState, currentNode.type) : state.enemyState,
       };
     }
-    case "ADD_WAYPOINT": {
-      if (!getEditMode(state)) return state;
-      const waypoint = {
-        id: `wp-${Math.round(mission.elapsedMs)}-${mission.route.waypoints.length}`,
-        kind: "NAVIGATION" as const,
-        position: action.position,
-        status: "PENDING" as const,
-      };
-      const event = createGameEvent(mission, "WAYPOINT_ADDED", { waypointId: waypoint.id });
-      return {
-        ...state,
-        currentMission: {
-          ...mission,
-          route: addWaypoint(mission.route, waypoint),
-          events: appendEvents(mission, [event]),
-        },
-      };
-    }
-    case "MOVE_WAYPOINT": {
-      const editMode = getEditMode(state);
-      if (!editMode) return state;
-      const route = moveWaypoint(mission.route, action.index, action.position, editMode);
-      if (route === mission.route) return state;
-      return {
-        ...state,
-        currentMission: {
-          ...mission,
-          route,
-          events: appendEvents(mission, [createGameEvent(mission, "WAYPOINT_MOVED", { index: action.index })]),
-        },
-      };
-    }
-    case "REMOVE_WAYPOINT": {
-      const editMode = getEditMode(state);
-      if (!editMode) return state;
-      const route = removeWaypoint(mission.route, action.index, editMode);
-      if (route === mission.route) return state;
-      return {
-        ...state,
-        currentMission: {
-          ...mission,
-          route,
-          events: appendEvents(mission, [createGameEvent(mission, "WAYPOINT_REMOVED", { index: action.index })]),
-        },
-      };
-    }
+    case "ADD_WAYPOINT":
+    case "MOVE_WAYPOINT":
+    case "REMOVE_WAYPOINT":
     case "REORDER_WAYPOINT": {
-      const editMode = getEditMode(state);
-      if (!editMode) return state;
-      const route = reorderWaypoint(mission.route, action.fromIndex, action.toIndex, editMode);
+      const mode = getEditMode(state);
+      if (!mode) return state;
+      const route = editFlightPlan(mission.route, action, mode === "RUNNING");
       if (route === mission.route) return state;
-      return {
-        ...state,
-        currentMission: {
-          ...mission,
-          route,
-          events: appendEvents(mission, [createGameEvent(mission, "WAYPOINT_REORDERED", {
-              fromIndex: action.fromIndex,
-              toIndex: action.toIndex,
-            })]),
-        },
-      };
+      return { ...state, currentMission: { ...mission, route, events: routeEditEvents(mission, route, action) } };
     }
     case "START": {
       if (mission.status !== "PLANNING" || mission.route.waypoints.length < 2) return state;

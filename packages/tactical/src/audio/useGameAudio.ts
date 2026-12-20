@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import type { MissionSession } from "../domain/types";
+import type { MissionSession, ThreatStage } from "../domain/types";
 import { gameAudio } from "./gameAudio";
 
-export function useGameAudio(mission: MissionSession | undefined) {
+export function useGameAudio(mission: MissionSession | undefined, alarmStage?: ThreatStage) {
   const [volume, setVolumeState] = useState(0.35);
   const missionId = useRef(mission?.id);
   const lastProcessedEventId = useRef(mission?.events.at(-1)?.id);
@@ -23,7 +23,6 @@ export function useGameAudio(mission: MissionSession | undefined) {
     if (missionId.current !== mission.id) {
       missionId.current = mission.id;
       lastProcessedEventId.current = mission.events.at(-1)?.id;
-      gameAudio.syncMission(mission.status, mission.engagement.stage);
       return;
     }
     const previousIndex = lastProcessedEventId.current
@@ -43,8 +42,9 @@ export function useGameAudio(mission: MissionSession | undefined) {
       gameAudio.dispose();
       return;
     }
-    gameAudio.syncMission(mission.status, mission.engagement.stage);
-  }, [mission?.engagement.stage, mission?.status]);
+    // 其他飞机脱锁或损失的事件可能停止循环音，消费完事件后重新核对在空机群的最高威胁。
+    gameAudio.syncMission(alarmStage ? "RUNNING" : mission.status, alarmStage ?? mission.engagement.stage);
+  }, [mission?.id, mission?.events, mission?.engagement.stage, mission?.status, alarmStage]);
 
   const setVolume = (nextVolume: number) => {
     setVolumeState(nextVolume);

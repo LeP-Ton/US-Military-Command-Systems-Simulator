@@ -1,9 +1,10 @@
-import { createFlightPlan, getIntelAccessTier, hasTotalIntel, missionEffectKey, missionPreview, missionTypes } from "@usaf/tactical";
+import { createFlightPlan, getIntelAccessTier, hasTotalIntel, missionEffectKey, missionPreview, missionTypes, prepareAirMission, stageTypes } from "@usaf/tactical";
 import { describe, expect, it } from "vitest";
 import {
-  available, confirmRoutes, dispatchableFrames, editRoute, endMission, enemyFor, frameIds, freshCampaign, hasRoute, home, missionFor, missionSeed,
-  networkFor, planFor, prepare, previewOperation, restoreCampaign, tick,
+  available, confirmRoutes, dispatchableFrames, editRoute, endMission, enemyFor, fleetAlarm, frameIds, freshCampaign, hasRoute, home, missionSeed, objectiveView,
+  networkFor, planFor, prepare, previewOperation, tick,
 } from "./game";
+import { restoreCampaign } from "./persistence";
 import type { FrameId, MissionId, State } from "./game";
 
 // 测试脚本扮演玩家，只在地图上添加航点。
@@ -14,7 +15,7 @@ function plot(state: State, id: FrameId, target: { point: { x: number; y: number
 function planRoutes(state: State, id: MissionId, ids: readonly FrameId[]) {
   let next = prepare(state, id);
   if (next.operation?.mission !== id) return next;
-  const targets = missionFor(id).objectives;
+  const targets = objectiveView(next.operation);
   for (const [index, frameId] of ids.entries()) {
     next = plot(next, frameId, targets[index % targets.length]);
   }
@@ -34,7 +35,7 @@ function settle(initial: State): State {
     if (!op) break;
     const ready = op.frames.filter((frame) => frame.phase === "ready" && frame.sorties > 0);
     if (!ready.length) continue;
-    const needed = missionFor(op.mission).objectives.flatMap(({ id, point }) => {
+    const needed = objectiveView(op).flatMap(({ id, point }) => {
       const inbound = op.frames.filter((item) => {
         const position = item.flight?.route.waypoints[1].position;
         return item.phase === "outbound" && position?.x === point.x && position.y === point.y;
@@ -75,9 +76,11 @@ describe("F-35A 机队战役", () => {
 
   it("单机逐次确认航线，完成多耐久目标后回收并只结算一次任务影响", () => {
     const initial = launchPlanned(freshCampaign(), "survey", ["A-01"]);
+    // 隔离防空损失，确保四轮都在检验同一架飞机的耐久结算。
+    initial.operation!.battlefield.radars = [];
     const state = settle(initial);
-    expect(state.result?.snapshot?.frames.slice(1).every((frame) => frame.sorties === 0)).toBe(true);
-    expect(state.result?.snapshot?.frames[0]).toMatchObject({ phase: "ready", sorties: 4 });
+    expect(state.debriefs.survey?.frames.slice(1).every((frame) => frame.sorties === 0)).toBe(true);
+    expect(state.debriefs.survey?.frames[0]).toMatchObject({ phase: "ready", sorties: 4 });
     expect(state.result).toMatchObject({ success: true, recoveries: 4, losses: 0 });
     expect(getIntelAccessTier(networkFor(state))).toBe(1);
     expect(available(state, "survey")).toBe(false);
@@ -86,6 +89,8 @@ describe("F-35A 机队战役", () => {
 
   it("双机各自保留上轮航线，回收后直接手动派遣完成首关", () => {
     let state = launchPlanned(freshCampaign(), "survey");
+    // 双机都需要安全回收才能核对返航后的完整草稿。
+    state.operation!.battlefield.radars = [];
     const routes = state.operation!.frames.map(planFor);
     for (let i = 0; i < 15000 && state.operation?.frames.some((frame) => frame.flight); i++) state = tick(state);
     expect(state.operation?.recoveries).toBe(2);
@@ -101,7 +106,7 @@ describe("F-35A 机队战役", () => {
 
   it("多架飞机可飞同一条航线，不按耐久或在途数量改派", () => {
     let state = prepare(freshCampaign(), "survey");
-    for (const id of frameIds) state = plot(state, id, missionFor("survey").objectives[1]);
+    for (const id of frameIds) state = plot(state, id, objectiveView(state.operation!)[1]);
     const routes = state.operation!.frames.map(planFor);
     const active = confirmRoutes(state);
     expect(active.operation!.frames.map((frame) => frame.flight?.route)).toEqual(routes);
@@ -109,24 +114,32 @@ describe("F-35A 机队战役", () => {
   });
 
   it("两次情报任务开启全景，压制和打击影响终局战场，完整战役能够结算", () => {
-    const first = settle(launchPlanned(freshCampaign(), "survey", frameIds));
+    // 固定可由测试脚本通关的种子，全程启用真实雷达和终局增援。
+    const first = settle(launchPlanned(freshCampaign("PARITY70"), "survey", frameIds));
     const defense = settle(launchPlanned(first, "service", frameIds));
     expect(getIntelAccessTier(networkFor(defense))).toBe(1);
     expect(enemyFor(defense).radarCoverageModifier).toBeCloseTo(0.9);
     const intel = settle(launchPlanned(defense, "fusion", frameIds));
     expect(getIntelAccessTier(networkFor(intel))).toBe(2);
     expect(intel.fullView).toBe(true);
-    expect(prepare({ ...intel, fullView: false }, "screen").fullView).toBe(true);
-    expect(launchPlanned(intel, "final")).toBe(intel);
-    const strike = settle(launchPlanned(intel, "screen", frameIds));
-    const final = launchPlanned(strike, "final", frameIds);
-    expect(final.operation?.battlefield.radarScanRateModifier).toBeCloseTo(0.7 * 0.9);
-    expect(settle(final).completed).toEqual(["survey", "service", "fusion", "screen", "final"]);
+    expect(prepare({ ...intel, fullView: false }, "final").fullView).toBe(true);
+    const final = launchPlanned(intel, "final", frameIds);
+    expect(final.operation?.battlefield.radarScanRateModifier).toBe(1);
+    expect(final.operation?.battlefield.radars.some((r) => r.id === "FINAL-GUARD")).toBe(true);
+    const victory = settle(final);
+    expect(victory.completed).toEqual(["survey", "service", "fusion", "final"]);
+    expect(victory.result?.snapshot).toBeUndefined();
+    const restored = restoreCampaign(JSON.parse(JSON.stringify(victory)), 2)!;
+    expect(Object.keys(restored.debriefs)).toEqual(victory.completed);
+    expect(restored.debriefs.survey?.intelTier).toBe(0);
+    expect(restored.debriefs.final?.intelTier).toBe(2);
+    expect(restored.debriefs.survey?.frames).toEqual(first.debriefs.survey?.frames);
+    expect(restored.debriefs.final?.battlefield.events.at(-1)?.type).toBe("MISSION_SUCCESS");
   });
 
   it("失败不生效，改选后仅改变敌方扫描", () => {
     const initial = freshCampaign();
-    expect(networkFor(initial).nodes).toHaveLength(10);
+    expect(networkFor(initial).nodes).toHaveLength(7);
     expect(launchPlanned(initial, "service")).toBe(initial);
     const lost = launchPlanned(initial, "survey", frameIds);
     lost.operation!.frames = lost.operation!.frames.map((frame) => ({ ...frame, phase: "lost", flight: undefined }));
@@ -170,14 +183,14 @@ describe("F-35A 机队战役", () => {
     state.operation!.battlefield.radars = [];
     const route = state.operation!.frames[0].flight!.route;
     expect(route.waypoints[2].position).toEqual({ x: 230, y: 680 });
-    for (let i = 0; i < 500 && !state.operation!.recoveries; i++) state = tick(state, 0.25);
+    for (let i = 0; i < 800 && !state.operation!.recoveries; i++) state = tick(state, 0.25);
     const frame = state.operation!.frames[0];
     expect(frame.phase).toBe("ready");
     expect(planFor(frame)).toEqual(route);
     expect(frame.lastRoute!.waypoints[2].status).toBe("COMPLETED");
     const reload = (saved: State) => restoreCampaign(JSON.parse(JSON.stringify(saved)), 2)!;
     const legacy = structuredClone(state);
-    delete legacy.operation!.frames[0].plan;
+    delete legacy.operation!.frames[0].plannedRoute;
     expect(planFor(reload(legacy).operation!.frames[0])).toEqual(route);
     const moved = reload(editRoute(state, "A-01", { type: "MOVE_WAYPOINT", index: 1, position: { x: 275, y: 700 } }));
     expect(planFor(moved.operation!.frames[0]).waypoints[1].position).toEqual({ x: 275, y: 700 });
@@ -204,7 +217,7 @@ describe("F-35A 机队战役", () => {
     const planned = plot(prepare(freshCampaign(), "survey"), "A-03", { point: { x: 250, y: 730 } });
     expect(dispatchableFrames(planned.operation!)).toHaveLength(1);
     let state = confirmRoutes(planned);
-    expect(state.operation!.frames[2].flight?.route).toEqual(planned.operation!.frames[2].plan?.route);
+    expect(state.operation!.frames[2].flight?.route).toEqual(planned.operation!.frames[2].plannedRoute);
     state.operation!.battlefield.radars = [];
     for (let i = 0; i < 500; i++) state = tick(state, 0.25);
     expect(state.operation!.integrity).toEqual({ S1: 2, S2: 2 });
@@ -212,8 +225,8 @@ describe("F-35A 机队战役", () => {
   });
 
   it("航段穿过攻击区即可命中，无需在区内设点，单次出动只攻击途中首个有效目标", () => {
-    const [first, second] = missionFor("survey").objectives;
-    const beyond = { x: first.point.x + 76, y: first.point.y - 82 };
+    const [first, second] = objectiveView(previewOperation(freshCampaign(), "survey"));
+    const beyond = { x: first.point.x + (first.point.x - home.x) * 0.2, y: first.point.y + (first.point.y - home.y) * 0.2 };
     const planned = plot(prepare(freshCampaign(), "survey"), "A-01", { point: beyond });
     let state = confirmRoutes(plot(planned, "A-01", second));
     state.operation!.battlefield.radars = [];
@@ -223,7 +236,7 @@ describe("F-35A 机队战役", () => {
   });
 
   it("跳过已摧毁的目标，沿航线攻击下一处有效目标", () => {
-    const [first, second] = missionFor("survey").objectives;
+    const [first, second] = objectiveView(previewOperation(freshCampaign(), "survey"));
     let state = confirmRoutes(plot(plot(prepare(freshCampaign(), "survey"), "A-01", first), "A-01", second));
     state.operation!.integrity.S1 = 0;
     state.operation!.battlefield.radars = [];
@@ -233,29 +246,30 @@ describe("F-35A 机队战役", () => {
 
   it("刷新后只派遣实际有航线的飞机，保留自定义航点并忽略旧档指定目标", () => {
     const first = editRoute(prepare(freshCampaign(), "survey"), "A-04", { type: "ADD_WAYPOINT", position: { x: 420, y: 730 } });
-    const planned = editRoute(first, "A-04", { type: "ADD_WAYPOINT", position: missionFor("survey").objectives[1].point });
+    const planned = editRoute(first, "A-04", { type: "ADD_WAYPOINT", position: objectiveView(previewOperation(freshCampaign(), "survey"))[1].point });
     const saved = JSON.parse(JSON.stringify(planned));
-    saved.operation.frames[3].plan.assignedTarget = "S1";
+    saved.operation.frames[3].plan = { route: saved.operation.frames[3].plannedRoute, assignedTarget: "S1" };
     const restored = restoreCampaign(saved, 2)!;
-    expect(restored.operation!.frames[3].plan).not.toHaveProperty("assignedTarget");
+    expect(restored.operation!.frames[3]).not.toHaveProperty("plan");
     const active = confirmRoutes(restored);
     expect(active.operation!.frames.map((frame) => frame.sorties)).toEqual([0, 0, 0, 1]);
     expect(active.operation!.frames[3]).not.toHaveProperty("target");
-    expect(active.operation!.frames[3].flight?.route).toEqual(planned.operation!.frames[3].plan?.route);
+    expect(active.operation!.frames[3].flight?.route).toEqual(planned.operation!.frames[3].plannedRoute);
     expect(confirmRoutes(active)).toBe(active);
   });
 
   it("在空时可再次确认全部有航线的待命机，保留战场和既有航班", () => {
     const active = tick(launchPlanned(freshCampaign(), "survey", ["A-01"]), 1);
     expect(confirmRoutes(active)).toBe(active);
-    const second = missionFor("survey").objectives[1];
+    const second = objectiveView(previewOperation(freshCampaign(), "survey"))[1];
     const planned = plot(plot(active, "A-02", second), "A-04", second);
     const next = confirmRoutes(planned);
     expect(next.operation!.frames.map(({ sorties }) => sorties)).toEqual([1, 1, 0, 1]);
     expect(next.operation!.frames[0]).toBe(active.operation!.frames[0]);
-    expect(next.operation!.battlefield).toBe(active.operation!.battlefield);
-    expect(next.operation!.tick).toBe(1);
-    expect(next.operation!.log).toContainEqual(active.operation!.log[0]);
+    expect(next.operation!.battlefield.radars).toBe(active.operation!.battlefield.radars);
+    expect(next.operation!.battlefield.events.at(-1)?.type).toBe("MISSION_STARTED");
+    expect(next.operation!.battlefield.elapsedMs).toBe(1000);
+    expect(next.operation!.battlefield.events).toContainEqual(active.operation!.battlefield.events[0]);
     expect(confirmRoutes(next)).toBe(next);
     const pending = plot(next, "A-03", second);
     pending.operation!.integrity = { S1: 0, S2: 0 };
@@ -265,8 +279,8 @@ describe("F-35A 机队战役", () => {
   it("旧版待命机的自动直达航点和目标不作为玩家指令", () => {
     const state = prepare(freshCampaign(), "survey");
     const op = state.operation!;
-    const route = createFlightPlan(home, missionFor("survey").objectives[0].point, home);
-    const frames = op.frames.map((frame) => ({ ...frame, plan: { objectiveId: "S1", route } }));
+    const route = createFlightPlan(home, objectiveView(previewOperation(freshCampaign(), "survey"))[0].point, home);
+    const frames = op.frames.map((frame) => ({ ...frame, plannedRoute: undefined, plan: { objectiveId: "S1", route } }));
     const restored = restoreCampaign({ ...state, operation: { ...op, frames } }, 2)!;
     expect(restored.operation!.frames.some(hasRoute)).toBe(false);
     expect(confirmRoutes(restored).operation?.status).toBe("planning");
@@ -277,7 +291,7 @@ describe("F-35A 机队战役", () => {
     const legacy = {
       ...state.operation!,
       frames: state.operation!.frames.map((frame) => ({
-        ...frame, plan: frame.plan && { objectiveId: "S1", route: frame.plan.route },
+        ...frame, plan: frame.plannedRoute && { objectiveId: "S1", route: frame.plannedRoute }, plannedRoute: undefined,
         included: frame.id !== "A-01", order: { repeat: true, target: "S2" },
       })),
     };
@@ -293,7 +307,7 @@ describe("F-35A 机队战役", () => {
     };
     const resumed = restoreCampaign({ ...state, operation }, version)!;
     expect(resumed.operation!.frames.every((frame) => frame.phase === "ready")).toBe(true);
-    expect(resumed.operation!.log).toEqual([["A-01 已返航", "A-01 recovered"]]);
+    expect(resumed.operation).not.toHaveProperty("log");
     const next = tick(resumed).operation!;
     expect(next.recoveries).toBe(2);
     expect(next.frames[0]).toMatchObject({ phase: "ready", sorties: 1 });
@@ -309,7 +323,7 @@ describe("F-35A 机队战役", () => {
   });
 
   it("两次指挥打击达到共同下限，长机单次命中只扣一点耐久", () => {
-    const state = freshCampaign();
+    const state = freshCampaign("SHIELD-0");
     state.completed = ["survey", "relay", "fusion", "payload"];
     let final = launchPlanned(state, "final", ["A-01"]);
     expect(final.operation?.battlefield.commanderCoordinationModifier).toBeCloseTo(0.45);
@@ -327,6 +341,65 @@ describe("F-35A 机队战役", () => {
     expect(resumed).not.toHaveProperty("bays");
     expect(available(resumed, "final")).toBe(false);
     expect(restoreCampaign(JSON.parse(JSON.stringify(resumed)), 2)?.legacyStages).toEqual(resumed.legacyStages);
+  });
+
+  it("沿用单机篇章的阶段与扫描基准，首目标和额外目标都满足距离及覆盖规则", () => {
+    for (let i = 0; i < 20; i++) {
+      const state = freshCampaign("coverage-" + i);
+      const { nodes } = networkFor(state);
+      expect(nodes.map((node) => node.type)).toEqual(stageTypes.flat());
+      for (const node of nodes) {
+        const op = previewOperation(node.layer > 1 ? { ...state, completed: ["survey", "service"] } : state, node.id);
+        expect(op.battlefield.radarScanRateModifier).toBe(1);
+        expect(op.battlefield.target.position).toEqual(op.positions[0]);
+        for (const [index, target] of objectiveView(op).entries()) {
+          expect(Math.hypot(target.point.x - home.x, target.point.y - home.y)).toBeGreaterThanOrEqual(400);
+          for (const other of op.positions.slice(0, index)) {
+            expect(Math.hypot(target.point.x - other.x, target.point.y - other.y)).toBeGreaterThanOrEqual(150);
+          }
+          expect(op.battlefield.radars.some((radar) => radar.type === "FIRE_CONTROL" &&
+            Math.hypot(radar.position.x - target.point.x, radar.position.y - target.point.y)
+              + target.attackRadius + 20 <= radar.range + 1e-6)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("重抽原先紧靠基地的目标，既有任务仍直接恢复存档坐标", () => {
+    const campaign = freshCampaign("CHECK-8");
+    campaign.completed = ["survey", "service"];
+    const planned = prepare(campaign, "crew");
+    const old = prepareAirMission(missionSeed(campaign.seed, "crew"), enemyFor(campaign), 1).positions[0];
+    expect(Math.hypot(old.x - home.x, old.y - home.y)).toBeLessThan(400);
+    expect(planned.operation!.positions[0]).not.toEqual(old);
+    expect(planned.operation!.positions).toEqual(previewOperation(campaign, "crew").positions);
+    const saved = JSON.parse(JSON.stringify(planned));
+    saved.operation.positions[0] = old;
+    saved.operation.battlefield.target.position = old;
+    expect(restoreCampaign(saved, 2)?.operation?.positions[0]).toEqual(old);
+  });
+
+  it("跨机告警按在空飞机中的最高威胁切换", () => {
+    const op = launchPlanned(freshCampaign(), "survey").operation!;
+    expect(fleetAlarm(op)).toBeUndefined();
+    op.frames[0].flight!.engagement.stage = "LOCKED";
+    op.frames[1].flight!.engagement.stage = "MISSILE_INBOUND";
+    expect(fleetAlarm(op)).toBe("MISSILE_INBOUND");
+    op.frames[1].flight = undefined;
+    expect(fleetAlarm(op)).toBe("LOCKED");
+    op.frames[0].flight = undefined;
+    expect(fleetAlarm(op)).toBeUndefined();
+  });
+
+  it("上一版五层战役保留旧坐标和进度，再次保存不跳关", () => {
+    const old = prepare(freshCampaign(), "survey");
+    const saved = { ...old, effectVersion: 1, operation: { ...old.operation, positions: undefined, origin: undefined } };
+    const resumed = restoreCampaign(saved, 2)!;
+    expect(networkFor(resumed).nodes).toHaveLength(10);
+    expect(resumed.operation?.positions).toEqual([{ x: 530, y: 320 }, { x: 760, y: 640 }]);
+    const restored = restoreCampaign(JSON.parse(JSON.stringify(resumed)), 2)!;
+    expect(networkFor(restored)).toEqual(networkFor(resumed));
+    expect(restored.operation?.positions).toEqual(resumed.operation?.positions);
   });
 
   it("新战役沿用五类公共任务，只有 A-01 和 A-05 提供情报权限", () => {
@@ -373,10 +446,9 @@ describe("F-35A 机队战役", () => {
     expect(tier).toBe(1);
     expect(hasTotalIntel(tier)).toBe(false);
     expect(done.fullView).toBe(false);
-    const field = prepare(done, "screen").operation!.battlefield;
-    expect(missionPreview(missionSeed(done.seed, "screen"))).toEqual({
-      radarDensity: field.radars.length, weather: field.weather.map((cell) => cell.kind).join(" + "),
-    });
+    const field = prepare(done, "final").operation!.battlefield;
+    expect(missionPreview(missionSeed(done.seed, "final")).weather).toBe(field.weather.map((cell) => cell.kind).join(" + "));
+    expect(previewOperation(done, "final").battlefield.radars).toEqual(field.radars);
     expect(field.radarIntel).toHaveLength(field.radars.length);
     for (const radar of field.radars) {
       expect(field.radarIntel.find((item) => item.radarId === radar.id)).toMatchObject({

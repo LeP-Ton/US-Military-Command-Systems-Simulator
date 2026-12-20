@@ -1,5 +1,7 @@
+import { battlefieldPreview } from "../procedural/campaignGenerator";
 import { EnemyEffects } from "./EnemyEffects";
-import { CampaignNetwork } from "./CampaignNetwork";
+import type { MissionEntry } from "../domain/missionCatalog";
+import { CampaignNetwork, type NetworkNode } from "./CampaignNetwork";
 import { useMemo, useState } from "react";
 import type { MissionDebrief, MissionSession, RunState } from "../domain/types";
 import type { GameAction } from "../game/gameReducer";
@@ -17,7 +19,6 @@ interface CampaignMapProps {
 }
 
 export function CampaignMap({ state, dispatch, onLaunch, onPreview, onDebrief }: CampaignMapProps) {
-  const { copy } = useI18n();
   const firstAvailable = state.campaign.nodes.find((node) => node.status === "AVAILABLE");
   const [selectedId, setSelectedId] = useState(
     state.campaign.currentNodeId ?? firstAvailable?.id ?? state.campaign.nodes[0]?.id ?? "",
@@ -28,39 +29,59 @@ export function CampaignMap({ state, dispatch, onLaunch, onPreview, onDebrief }:
   );
   const previewMission = useMemo(() => selected ? prepareCampaignMission(state, selected) : undefined, [selected, state]);
   const selectedDebrief = selected ? state.missionDebriefs[selected.id] : undefined;
-  const hasAvailableNode = state.campaign.nodes.some((node) => node.status === "AVAILABLE");
-  const canRetryFailedNode = selected?.status === "FAILED" && state.status !== "VICTORY";
-  // FAILED 表示上次执行结果，同时也是合法重试入口；AVAILABLE 节点仍可改选。
-  const canContinueRun = state.status === "ACTIVE" || hasAvailableNode || canRetryFailedNode;
+  return <AirCampaignNetwork
+    nodes={state.campaign.nodes} edges={state.campaign.edges} enemy={state.enemyState} status={state.status}
+    selectedId={selected?.id} onSelect={setSelectedId} preview={previewMission}
+    onLaunch={() => {
+      if (!selected) return;
+      dispatch({ type: "SELECT_CAMPAIGN_NODE", nodeId: selected.id });
+      onLaunch();
+    }}
+    onPreview={() => previewMission && onPreview(previewMission)}
+    onDebrief={selectedDebrief ? () => onDebrief(selectedDebrief) : undefined}
+  />;
+}
+
+type AirNode = Omit<NetworkNode, "label" | "layer"> & MissionEntry;
+
+interface AirCampaignProps {
+  nodes: readonly AirNode[];
+  edges: RunState["campaign"]["edges"];
+  enemy: RunState["enemyState"];
+  status: RunState["status"];
+  selectedId?: string;
+  preview?: MissionSession;
+  onSelect: (id: string) => void;
+  onLaunch: () => void;
+  onPreview: () => void;
+  onDebrief?: () => void;
+}
+
+export function AirCampaignNetwork({ nodes, edges, enemy, status, selectedId, preview,
+  onSelect, onLaunch, onPreview, onDebrief }: AirCampaignProps) {
+  const { copy } = useI18n();
+  const selected = nodes.find((node) => node.id === selectedId);
+  const completed = selected?.status === "COMPLETED";
+  const locked = selected?.status === "LOCKED";
+  const canRetry = selected?.status === "FAILED" && status !== "VICTORY";
+  const terminated = status === "DEFEAT" && !canRetry && !nodes.some((node) => node.status === "AVAILABLE");
+  const action = completed ? onDebrief : locked ? onPreview
+    : selected?.status === "AVAILABLE" || canRetry ? onLaunch : undefined;
   return <CampaignNetwork
-    nodes={state.campaign.nodes.map((node) => ({ ...node, label: copy.enums.missionType[node.type] }))}
-    edges={state.campaign.edges} selectedId={selected?.id} onSelect={setSelectedId}
+    nodes={nodes.map((node) => ({ ...node, label: copy.enums.missionType[node.type] }))}
+    edges={edges} selectedId={selectedId} onSelect={onSelect}
     resources={<>
-      <IntelAccessIndicator tier={getIntelAccessTier(state.campaign)} />
-      <EnemyEffects enemy={state.enemyState} />
+      <IntelAccessIndicator tier={getIntelAccessTier({ nodes })} />
+      <EnemyEffects enemy={enemy} />
     </>}
-    preview={selected && <>
-      <MissionBriefing nodes={state.campaign.nodes} selected={selected} code={selected.id} preview={selected.preview} />
-      <button
-        className="primary-button"
-        data-tutorial="mission-entry"
-        disabled={(selected.status === "COMPLETED" && !selectedDebrief)
-          || (selected.status !== "LOCKED" && selected.status !== "COMPLETED"
-            && ((selected.status !== "AVAILABLE" && !canRetryFailedNode) || !canContinueRun))}
-        onClick={() => {
-          if (selected.status === "LOCKED") { if (previewMission) onPreview(previewMission); return; }
-          if (selected.status === "COMPLETED") { if (selectedDebrief) onDebrief(selectedDebrief); return; }
-          dispatch({ type: "SELECT_CAMPAIGN_NODE", nodeId: selected.id });
-          onLaunch();
-        }}
-      >
-        {selected.status === "COMPLETED"
-          ? selectedDebrief ? copy.campaign.debriefMission : copy.campaign.missionCompleted
-          : state.status === "VICTORY"
-          ? copy.campaign.networkCompleted
-          : state.status === "DEFEAT" && !canContinueRun
-            ? copy.campaign.networkTerminated
-            : selected.status === "LOCKED" ? copy.campaign.previewMission : copy.campaign.planMission}
+    preview={selected && preview && <>
+      <MissionBriefing nodes={nodes} selected={selected} code={selected.code ?? selected.id}
+        preview={battlefieldPreview(preview)} />
+      <button className="primary-button" data-tutorial="mission-entry" disabled={!action} onClick={action}>
+        {completed ? onDebrief ? copy.campaign.debriefMission : copy.campaign.missionCompleted
+          : status === "VICTORY" ? copy.campaign.networkCompleted
+          : terminated ? copy.campaign.networkTerminated
+          : locked ? copy.campaign.previewMission : copy.campaign.planMission}
       </button>
     </>}
   />;

@@ -66,6 +66,20 @@ describe("MissionTutorial", () => {
     await waitFor(() => expect(focusFrame).toHaveStyle({ top: "504px" }));
   });
 
+  it("机群引导只要求存在待命机航线，不要求选定目标或另加撤离点", () => {
+    const guide = (ready: boolean) => <I18nProvider initialLanguage="zh" persist={false}>
+      <MissionTutorial context="PLANNING" fleetReady={ready} onComplete={vi.fn()} onDismiss={vi.fn()} />
+    </I18nProvider>;
+    const { rerender } = render(guide(false));
+    expect(screen.getByText(/剩余耐久/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+    expect(screen.queryByText(/最终航点位于撤离区/)).toBeNull();
+    expect(screen.getByRole("button", { name: "下一步" })).toBeDisabled();
+    rerender(guide(true));
+    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+    expect(screen.getByText(/所有已规划航线的待命机一起出动/)).toBeInTheDocument();
+  });
+
   it("进入规划页后跳转到地图与完整航线引导", () => {
     const { rerender, mission, onDismiss, onComplete } = renderTutorial();
     rerender(<I18nProvider initialLanguage="zh" persist={false}>

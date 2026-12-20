@@ -20,11 +20,11 @@ describe("MapElementPanel 地图元素分类", () => {
       />,
     );
 
-    for (const title of ["任务目标", "航线", "环境", "雷达"]) {
+    for (const title of ["任务要素", "航线", "环境", "雷达"]) {
       expect(screen.getByRole("button", { name: new RegExp(title) })).toHaveAttribute("aria-expanded", "false");
     }
 
-    fireEvent.click(screen.getByRole("button", { name: /任务目标/ }));
+    fireEvent.click(screen.getByRole("button", { name: /任务要素/ }));
     expect(screen.getByText("指挥掩体")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /F-117/ }));
     expect(onSelectionChange).toHaveBeenCalledWith({ kind: "AIRCRAFT" });
