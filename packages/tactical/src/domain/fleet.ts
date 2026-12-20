@@ -1,4 +1,4 @@
-import { gameConfig } from "../config/gameConfig";
+import { gameConfig, type AircraftModel } from "../config/gameConfig";
 import { advanceBattlefield, advanceFlight } from "./battlefield";
 import { advanceEngagement, createEngagementState } from "./engagementSystem";
 import { createGameEvent, createMission } from "./factories";
@@ -19,6 +19,7 @@ interface SortieInput {
   id: string;
   sortie: Sortie;
   target?: MissionTarget;
+  routeTargets?: readonly MissionTarget[];
 }
 
 export interface SortieUpdate extends SortieInput {
@@ -47,10 +48,10 @@ export function createFlightPlan(origin: Vector2, objective: Vector2 | undefined
   return { activeWaypointIndex: 1, waypoints };
 }
 
-export function createSortie(route: RouteState, position = route.waypoints[0].position): Sortie {
+export function createSortie(route: RouteState, model: AircraftModel, position = route.waypoints[0].position): Sortie {
   return {
     aircraft: {
-      position: { ...position }, headingDegrees: 0, speed: gameConfig.aircraft.speed,
+      position: { ...position }, headingDegrees: 0, speed: gameConfig.aircraft.speed[model],
       fuelRemaining: gameConfig.aircraft.fuelCapacityDistance, fuelCapacity: gameConfig.aircraft.fuelCapacityDistance,
     },
     route,
@@ -97,18 +98,20 @@ export function editFlightPlan(route: RouteState, action: GameAction, running: b
 }
 
 /** 飞机按自己的航线飞行和承受告警，天气、雷达扫描及敌方态势整拍只更新一次。 */
-export function stepFleet(field: MissionSession, inputs: readonly SortieInput[], dt: number) {
+export function stepFleet(field: MissionSession, inputs: readonly SortieInput[], dt: number, model: AircraftModel) {
   const motions = inputs.map((input) => {
-    const { aircraft, route } = advanceFlight(input.sortie.aircraft, input.sortie.route, field.weather, dt);
-    const target = input.target;
-    const hit = Boolean(target && !target.destroyed && !input.sortie.fired &&
-      distanceBetween(aircraft.position, target.position) <= target.attackRadius);
+    const { aircraft, route } = advanceFlight(input.sortie.aircraft, input.sortie.route, field.weather, dt, model);
+    // 按移动后的实际位置判定，航段穿过攻击区而没有在区内设置航点也能命中。
+    const inRange = (item: MissionTarget) =>
+      !item.destroyed && distanceBetween(aircraft.position, item.position) <= item.attackRadius;
+    const encountered = input.sortie.fired ? undefined : input.routeTargets?.find(inRange);
+    const hit = !input.sortie.fired && (input.target ? inRange(input.target) : Boolean(encountered));
     const elapsedMs = input.sortie.elapsedMs;
     return {
       ...input,
       // 旧版在空存档缺少单机出动时刻，保留未知直到下一轮出动。
       sortie: { ...input.sortie, aircraft, route, elapsedMs: elapsedMs === undefined ? undefined : elapsedMs + dt * 1000 },
-      hit,
+      target: input.target ?? encountered, hit,
     };
   });
   const battlefield = advanceBattlefield(

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createFlightPlan, editFlightPlan, getIntelAccessTier, missionEffectKey, missionPreview } from "@usaf/tactical";
 import {
-  available, campaignStatus, capacityUsed, dispatch, endAction, freshCampaign, healthOf, missionFor, networkFor, maxWindows, remainingStages, missionSeed, battlefieldFor,
+  available, campaignStatus, capacityUsed, dispatch, endAction, endMission, freshCampaign, healthOf, missionFor, networkFor, maxWindows, remainingStages, missionSeed, battlefieldFor,
   prepare, restoreCampaign, executeSupport, enemyFor, supportAvailable, sites, start, tick, updateDraft,
 } from "./game";
 import type { State } from "./game";
@@ -35,6 +35,56 @@ function secondStage(state: State) {
 }
 
 describe("F-35B 前进基地战役", () => {
+  it("在召回途中立即退出，释放预约并保留已用时段、战果和损失", () => {
+    const planned = prepare(openEast(), "east-open");
+    expect(endMission(planned)).toBe(planned);
+    const active = dispatch(start(planned, "east-open"), "B-01", "E1", "east");
+    active.integrity["east-open"] = { E1: 0 };
+    active.frames[1].phase = "lost";
+    expect(capacityUsed(active, "east")).toBe(1);
+    const ended = endMission(endAction(active));
+    expect(ended).toMatchObject({ action: null, result: null, used: active.used, completed: [], failed: ["east-open"] });
+    expect(ended.deployment).toBeUndefined();
+    expect(ended.integrity).toEqual(active.integrity);
+    expect(ended.frames[0]).toMatchObject({ base: "rear", phase: "waiting" });
+    expect(ended.frames[1].phase).toBe("lost");
+    expect(capacityUsed(ended, "east")).toBe(0);
+    expect(tick(ended)).toBe(ended);
+    expect(endMission(ended)).toBe(ended);
+    const restored = restoreCampaign(JSON.parse(JSON.stringify(ended)), 2)!;
+    expect(restored.action).toBeNull();
+    expect(available(restored, "east-open")).toBe(true);
+    expect(restored.frames.every((frame) => !frame.flight)).toBe(true);
+  });
+
+  it("立即结束转场不产生战役节点或额外时段，原基地满位时回后方待整备", () => {
+    const state = openEast();
+    state.frames[0].base = "east";
+    state.frames[1].base = "east";
+    const active = dispatch(start(state, "redeploy"), "B-01", "", "rear");
+    active.frames[2].base = "east";
+    const ended = endMission(active);
+    expect(ended.action).toBeNull();
+    expect(ended.used).toBe(state.used + 1);
+    expect(ended.frames[0]).toMatchObject({ base: "rear", phase: "waiting" });
+    expect(capacityUsed(ended, "east")).toBe(2);
+    expect(ended.failed).toEqual([]);
+  });
+
+  it("基地仍按席位和库存接收整备，受限时暂停计时", () => {
+    const initial = start(freshCampaign(), "east-open");
+    for (const frame of initial.frames.slice(0, 3)) frame.phase = "waiting";
+    const admitted = tick(initial, 1);
+    expect(admitted.frames.map((frame) => frame.phase)).toEqual(["servicing", "servicing", "waiting", "ready"]);
+    expect(admitted.bases.rear.stock).toBe(initial.bases.rear.stock - 2);
+    expect(admitted.frames[0].remaining).toBe(24);
+    const paused = tick({ ...admitted, action: { ...admitted.action!, restricted: ["rear"] } }, 1);
+    expect(paused.frames[0].remaining).toBe(24);
+    const ready = tick(admitted, 24);
+    expect(ready.frames.map((frame) => frame.phase)).toEqual(["ready", "ready", "servicing", "ready"]);
+    expect(ready.bases.rear.stock).toBe(initial.bases.rear.stock - 3);
+  });
+
   it("两次情报行动共用前序判断，跳过首关只能补录一级，保障不改变权限", () => {
     const state = freshCampaign();
     const key = (current: State) => {
@@ -125,6 +175,7 @@ describe("F-35B 前进基地战役", () => {
     expect(dispatch(closed, "B-01", "E1", "east")).toBe(closed);
     const initial = start(openEast(), "east-open");
     const outbound = dispatch(initial, "B-01", "E1", "east");
+    expect(outbound.frames[0].flight?.sortie.aircraft.speed).toBe(4.3);
     const nextOutbound = dispatch(outbound, "B-02", "E1", "east");
     expect(capacityUsed(nextOutbound, "east")).toBe(2);
     expect(dispatch(nextOutbound, "B-03", "E1", "east")).toBe(nextOutbound);

@@ -4,19 +4,34 @@ import { getIntelAccessTier } from "../domain/intelAccess";
 import { gameReducer, prepareCampaignMission } from "./gameReducer";
 
 describe("gameReducer", () => {
-  it("同一节点的预览、出击准备和重置使用相同撤离区", () => {
+  it("执行中返回网络立即记为未完成，同层可重试或改选，之后不再推进", () => {
+    const initial = createRun("END-MISSION");
+    expect(gameReducer(initial, { type: "RETURN_CAMPAIGN" })).toBe(initial);
+    const planned = gameReducer(initial, { type: "ADD_WAYPOINT", position: { x: 500, y: 500 } });
+    const active = gameReducer(planned, { type: "START" });
+    const ended = gameReducer(active, { type: "RETURN_CAMPAIGN" });
+    expect(ended.currentMission?.status).toBe("FAILED");
+    expect(ended.campaign.nodes.slice(0, 2).map((node) => node.status)).toEqual(["FAILED", "AVAILABLE"]);
+    expect(ended.missionDebriefs).toEqual(initial.missionDebriefs);
+    expect(ended.enemyState).toEqual(initial.enemyState);
+    expect(gameReducer(ended, { type: "TICK", deltaSeconds: 1 })).toBe(ended);
+    expect(gameReducer(ended, { type: "RETURN_CAMPAIGN" })).toBe(ended);
+    expect(gameReducer(ended, { type: "SELECT_CAMPAIGN_NODE", nodeId: ended.campaign.currentNodeId! }).currentMission?.status).toBe("PLANNING");
+  });
+
+  it("同一节点的预览、出击准备和再次选择使用相同撤离区", () => {
     const state = createRun("EXTRACTION-LIFECYCLE");
     const node = state.campaign.nodes.find((candidate) => candidate.id === "C0-1")!;
     const preview = prepareCampaignMission(state, node);
     const selected = gameReducer(state, { type: "SELECT_CAMPAIGN_NODE", nodeId: node.id });
-    const reset = gameReducer(selected, { type: "RESET" });
+    const reselected = gameReducer(selected, { type: "SELECT_CAMPAIGN_NODE", nodeId: node.id });
 
     expect(selected.currentMission?.extractionArea).toEqual(preview.extractionArea);
-    expect(reset.currentMission?.extractionArea).toEqual(preview.extractionArea);
+    expect(reselected.currentMission?.extractionArea).toEqual(preview.extractionArea);
   });
 
-  it("重置任务会保留当前战役节点与 Run 持久状态", () => {
-    let state = createRun("RESET-CURRENT-NODE");
+  it("重新选择节点时保留战役进展与敌方状态", () => {
+    let state = createRun("RESELECT-CURRENT-NODE");
     const secondNode = state.campaign.nodes.find((node) => node.id === "C0-1")!;
     state = gameReducer(state, { type: "SELECT_CAMPAIGN_NODE", nodeId: secondNode.id });
     state = {
@@ -33,18 +48,18 @@ describe("gameReducer", () => {
       },
     };
 
-    const campaignBeforeReset = state.campaign;
-    const enemyStateBeforeReset = state.enemyState;
-    state = gameReducer(state, { type: "RESET" });
+    const campaign = state.campaign;
+    const enemyState = state.enemyState;
+    state = gameReducer(state, { type: "SELECT_CAMPAIGN_NODE", nodeId: secondNode.id });
 
-    expect(state.campaign).toBe(campaignBeforeReset);
+    expect(state.campaign).toEqual(campaign);
     expect(state.campaign.currentNodeId).toBe("C0-1");
-    expect(state.enemyState).toBe(enemyStateBeforeReset);
+    expect(state.enemyState).toBe(enemyState);
     expect(state.currentMission?.id).toBe(`mission-${secondNode.missionSeed}`);
     expect(state.currentMission?.status).toBe("PLANNING");
     expect(state.currentMission?.elapsedMs).toBe(0);
     expect(state.currentMission?.commanderCoordinationModifier).toBeCloseTo(0.75);
-    expect(state.currentMission?.events.map((event) => event.type)).toEqual(["MISSION_RESET"]);
+    expect(state.currentMission?.route.waypoints).toHaveLength(1);
   });
 
   it("任务执行中锁定当前目标航点但允许调整后续航点", () => {
@@ -59,9 +74,7 @@ describe("gameReducer", () => {
     state = gameReducer(state, { type: "MOVE_WAYPOINT", index: 2, position: { x: 300, y: 700 } });
     expect(state.currentMission?.route.waypoints[2]?.position).toEqual({ x: 300, y: 700 });
 
-    const beforeReset = state.currentMission;
-    state = gameReducer(state, { type: "RESET" });
-    expect(state.currentMission).toBe(beforeReset);
+    expect(gameReducer(state, { type: "REMOVE_WAYPOINT", index: 1 })).toBe(state);
   });
 
   it("任务更新不破坏 Run 与 Campaign 状态", () => {

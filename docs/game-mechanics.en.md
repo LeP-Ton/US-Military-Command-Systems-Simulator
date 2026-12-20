@@ -11,7 +11,7 @@ The core game is planning and dynamically revising an F-117 route under incomple
 A mission follows this sequence:
 
 1. Enter Plan Mission from the mission network, then add, drag, and reorder waypoints on the tactical map.
-2. After confirmation, the aircraft follows the route continuously. A running mission cannot be paused, reset, or abandoned for the mission network.
+2. After confirmation, the aircraft follows the route continuously. You cannot pause or reset a running mission. RETURN TO MISSION NETWORK exits immediately, marks the node as retryable `FAILED`, and grants no mission benefits.
 3. New waypoints may be added during flight, and legs beyond the current target waypoint may be changed. The current target and flown route cannot be edited.
 4. Entering the target's attack radius releases the weapon automatically without another confirmation.
 5. After destroying the target, reach the extraction zone assigned to the mission.

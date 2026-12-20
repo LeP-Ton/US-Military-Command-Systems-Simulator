@@ -38,6 +38,7 @@ export const localeCatalogs = {
       missionGuidance: "任务引导",
       volume: "音量",
       volumeLabel: "游戏音效音量",
+      simulationSpeed: "模拟速度",
       operationCode: "行动代码",
       initializeNetwork: "初始化任务网络",
       selectLanguage: "选择语言",
@@ -86,8 +87,8 @@ export const localeCatalogs = {
         FAILED: "任务终止",
       },
       returnNetwork: "返回任务网络",
+      returnNetworkHint: "立即返回任务网络，当前任务按未完成处理。",
       confirmRoute: "确认航线",
-      resetRoute: "重置航线",
       debriefMission: "复盘任务",
       targetDesignation: "目标标定",
       targetDestroyed: "目标摧毁 // 转入撤离航段",
@@ -142,7 +143,7 @@ export const localeCatalogs = {
         },
         launch: {
           title: "确认出动条件",
-          body: "确认目标、撤离航段、天气窗口和燃油后执行高亮指令。出动后任务不会暂停，也不能重置或返回任务网络。",
+          body: "确认目标、撤离航段、天气窗口和燃油后执行高亮指令。出动后无法暂停。点击「返回任务网络」会立即退出，本次任务按未完成处理。",
         },
         execution: {
           title: "执行与动态修正",
@@ -336,6 +337,7 @@ export const localeCatalogs = {
       missionGuidance: "MISSION GUIDANCE",
       volume: "VOL",
       volumeLabel: "Game audio volume",
+      simulationSpeed: "Simulation speed",
       operationCode: "OPERATION CODE",
       initializeNetwork: "INITIALIZE MISSION NETWORK",
       selectLanguage: "Select language",
@@ -384,8 +386,8 @@ export const localeCatalogs = {
         FAILED: "MISSION TERMINATED",
       },
       returnNetwork: "RETURN TO MISSION NETWORK",
+      returnNetworkHint: "Return to the mission network immediately. This mission will count as incomplete.",
       confirmRoute: "CONFIRM ROUTE",
-      resetRoute: "RESET ROUTE",
       debriefMission: "DEBRIEF MISSION",
       targetDesignation: "TARGET DESIGNATION",
       targetDestroyed: "TARGET DESTROYED // PROCEED TO EXTRACTION",
@@ -440,7 +442,7 @@ export const localeCatalogs = {
         },
         launch: {
           title: "CONFIRM LAUNCH CONDITIONS",
-          body: "Verify the target leg, extraction leg, weather window, and fuel before using the highlighted command. After launch, the mission cannot pause, reset, or return to the mission network.",
+          body: "Check the target leg, extraction leg, weather and fuel before launch. You cannot pause in flight. RETURN TO MISSION NETWORK exits immediately and leaves the mission incomplete.",
         },
         execution: {
           title: "EXECUTE AND REVISE",

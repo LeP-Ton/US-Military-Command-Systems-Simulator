@@ -8,7 +8,8 @@ export const gameConfig = {
   aircraft: {
     /** 玩家地图坐标。 */
     insertionPoint: { x: 100, y: 100 },
-    speed: 3.6,
+    /** 每模拟秒飞行的地图单位，独立于开发环境的时钟倍率。 */
+    speed: { "F-117": 3.6, "F-35A": 4.5, "F-35B": 4.3 },
     /** 满油航程等于 1000×1000 地图两条边的总长度。 */
     fuelCapacityDistance: 2000,
     waypointArrivalRadius: 5,
@@ -96,3 +97,5 @@ export const gameConfig = {
   },
   initialSeed: "ZERO-RETURN-001",
 } as const;
+
+export type AircraftModel = keyof typeof gameConfig.aircraft.speed;

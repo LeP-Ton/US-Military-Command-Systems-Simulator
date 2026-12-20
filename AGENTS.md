@@ -5,11 +5,12 @@
 - 系列门户为「美国军事系统模拟器」（U.S. Military Systems Simulator）。六个军种目录使用 usa、usn、usaf、usmc、ussf、uscg，联合指挥单列 joint。各目录的 catalog.js 登记应用，apps/catalog.js 统一生成入口和发布路径。
 - L4 联合指挥放在 `apps/joint/command/`，L3 军种指挥放在 `apps/<军种>/command/`。同一装备系列的 L2 部队指挥与 L1 平台操作分别放在 `apps/<军种>/<装备>/tactical-command/` 和同级的终端目录。独立游戏在叶子目录维护自己的 package.json。
 - 根目录为 npm Workspaces 仓库。系列入口在 `portal/`，静态构建将三个篇章汇入根目录的 `dist/`。开发入口为 `npm run dev`，可用 `npm run dev:f117`、`npm run dev:f35a`、`npm run dev:f35b` 独立运行篇章。
-- 三个篇章均为 L2。F-117、F-35A 属于美国空军，F-35B 属于美国海军陆战队。F-117 的游戏规则见下文。F-35A 管理机队与自动多轮出动。F-35B 管理基地、跨基地回收及当地保障。
+- 三个篇章均为 L2。F-117、F-35A 属于美国空军，F-35B 属于美国海军陆战队。F-117 的游戏规则见下文。F-35A 管理逐机航线与手动多轮出动。F-35B 管理基地、跨基地回收及当地保障。
 - `packages/sim-core/` 提供共享的确定性随机数。`packages/tactical/` 从 F-117 提供任务网络、战术界面、航点交互与敌方态势模拟。F-35 多机共用同一战场的天气和雷达，每架飞机分别维护航线、燃油和告警。各篇章独立定义任务目标与存档。
+- 三个篇章共用 `packages/tactical/src/config/gameConfig.ts` 的分机型基础速度和 `game/useSimulationSpeed.ts` 的模拟倍率。机型只影响飞行速度。战场默认 1×，仅开发模式在任务执行时开放倍速，倍率不写入存档。
 - 三个篇章共用 `packages/tactical/src/domain/missionCatalog.ts` 的五类任务与双语说明、`ui/MissionBriefing.tsx` 的任务预览及 `domain/intelAccess.ts` 的权限和雷达报告。权限由已完成的情报行动派生，视图开关不授予权限。F-35B 的基地行动不授予或消耗情报权限。
 - 三个篇章在 `packages/tactical/src/domain/campaignNetwork.ts` 共用分层任务网络。由阶段配置生成相邻连线和节点位置，由结算记录推导执行权限。成功关闭同层所有备选，失败允许重试或改选。战场影响由 `packages/tactical/src/domain/campaignEffects.ts` 共用，参数来自 `campaignBalance.ts`。仅对基础战场应用一次，恢复在途战场时不重复应用。
-- `packages/fleet/` 是两款 F-35 的机群管理包，依赖 `packages/tactical/` 的飞行与战场模拟。共用飞机状态、出动、召回、目标耐久、回收和整备排队。F-35A 负责自动再出动策略，F-35B 负责分布式调度。
+- `packages/fleet/` 是两款 F-35 的机群管理包，依赖 `packages/tactical/` 的飞行与战场模拟。共用飞机状态、出动、目标耐久和回收判定。F-35A 每次点击「确认航线」时派出所有已有导航航点的待命机，每架次攻击实际进入攻击区的首个有效目标。返航后保留本机航线，等待再次确认。只有 F-35B 使用机群召回和整备队列，由基地保障模块控制整备计时与物资消耗。
 - F-35B 的 `src/baseSupport.ts` 独立维护基地启用、开线、库存调拨、回收位和整备规则。作战成败不得授予我方装备或设施升级。部署、开线、转场与作战共用时段预算，保障操作不占主线节点。
 - F-35 篇章在窄屏使用原始字号，任务节点重排为卡片，战术地图、操作面板和态势面板纵向滚动。F-35B 的规划草稿随战役存档按行动和飞机保存；回收位在实际派遣时预约。
 - 系列导航与本地运行方式见根目录 `README.md`。F-117 的中英文原设计文档现位于 `apps/usaf/f117/tactical-command/`。
@@ -44,7 +45,7 @@
 - 玩家在规划阶段获得带位置与尺度误差的任务绝对时刻 `T+30/60/90s` 出动前天气预报；它不是滚动预报，执行到对应时刻后过期条目与轮廓隐藏。
 - Weather Cell 会降低飞机有效速度：Cloud 10%、Fog 15%、Rain 20%、Storm 30%；重叠时取最强减速，不进行连乘，燃油仍按实际飞行距离消耗。
 - 任务网络固定为三个顺序二选一阶段与 Final Strike；只有摧毁目标并成功撤离才完成节点、关闭同层选择并解锁下一阶段；包括飞机损失在内的所有失败都会把当前节点标记为可重试的 `FAILED`，并保留同层备选供改选，但不会强化后续防空。
-- 任务开始后不可暂停、重置或返回任务网络；飞行中只允许实时编辑当前目标航点之后的路径。成功撤离会冻结任务地图快照，整个 Run 内可从已完成节点进行任务视角与全景敌方态势双视角复盘。
+- 任务开始后不可暂停或重置。三个篇章均可从任务控制点击「返回任务网络」立即退出，执行中的作战任务按未完成处理。飞行中只允许实时编辑当前目标航点之后的路径。成功撤离会冻结任务地图快照，整个 Run 内可从已完成节点进行任务视角与全景敌方态势双视角复盘。
 - Tactical Reward 与 Player Build 已完整移除；当前核心玩法差异来自动态航线、程序生成雷达/地形/天气、敌方 Belief 与 Commander 行为。
 - 持久任务效果按不同维度分工：Intel 行动只提升离散情报权限；每次 STRIKE 使所有后续雷达扫描速率乘以 90%，同时作用于扫描动画和 Sensor 周期；SEAD 只使后续 Radar Coverage 乘以 90%，不阻止最终火控增援；Command Strike 使 Commander Coordination 乘以 65%。
 - Enemy Alert 与 Enemy Adaptation 已从正式实现移除；任务成败不再累积跨任务警戒，系统也不再记录历史航迹画像或据此移动、增援雷达。精简前的双向升级方案仅保存在 `.agentdocs/proposals/20260903234232-explore-escalating-campaign-rewards.md` 供未来探索。

@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { useGameAudio } from "../audio/useGameAudio";
 import type { MissionSession, Vector2 } from "../domain/types";
 import type { GameAction } from "../game/gameReducer";
+import type { SimulationSpeed } from "../game/useSimulationSpeed";
 import { useI18n } from "../i18n/I18n";
 import { TerminalTopbar } from "./TerminalTopbar";
 import type { MapOverlay } from "./mapOverlay";
@@ -24,14 +25,13 @@ export interface FleetTacticalView {
   selectAircraft: (id: string) => void;
 }
 
-export function FleetTerminal({ chapter, subtitle, seed, onReset, running, speed, onSpeed, view, network }: {
+export function FleetTerminal({ chapter, subtitle, seed, onReset, running, simulation, view, network }: {
   chapter: string;
   subtitle: string;
   seed: string;
   onReset: (seed: string) => void;
   running: boolean;
-  speed: number;
-  onSpeed: (speed: number) => void;
+  simulation: SimulationSpeed;
   view?: FleetTacticalView;
   network: ReactNode;
 }) {
@@ -39,19 +39,12 @@ export function FleetTerminal({ chapter, subtitle, seed, onReset, running, speed
   const t = (zh: string, en: string) => language === "zh" ? zh : en;
   const [seedInput, setSeedInput] = useState(seed);
   const { volume, setVolume } = useGameAudio(view?.mission);
-  const home = import.meta.env.DEV ? (location.pathname.startsWith("/apps/") ? "/" : undefined) : "../../";
   return <main className="app-shell">
     <TerminalTopbar title={chapter + t(" 战术指挥系统", " TACTICAL COMMAND SYSTEM")} subtitle={subtitle}
       mark={<div className="brand-mark fleet-brand" aria-hidden="true">{chapter}</div>}
       seedInput={seedInput} onSeedInput={setSeedInput} volume={volume} onVolume={setVolume}
       disableInitialize={running} onInitialize={() => onReset(seedInput.trim().slice(0, 36))}
-      extraControls={<>
-        {home && !running && <a className="fleet-home" href={home}>{t("系列入口", "SERIES HOME")}</a>}
-        {running && <select className="fleet-speed" aria-label={t("模拟速度", "Simulation speed")} value={speed}
-          onChange={(event) => onSpeed(Number(event.currentTarget.value))}>
-          {[1, 4, 8, 16, 32].map((rate) => <option key={rate} value={rate}>{rate}×</option>)}
-        </select>}
-      </>}
+      simulation={running ? simulation : undefined}
     />
     {view ? <FleetWorkspace key={view.mission.id + view.overlay.selectedAircraftId} view={view} /> : network}
   </main>;

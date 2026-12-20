@@ -3,15 +3,15 @@ import { StrictMode, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Caption } from "@usaf/sim-core";
 import {
-  CampaignNetwork, EnemyEffects, CollapsibleSection, FleetTerminal, I18nProvider, ViewportScaler, baseArea, createFlightPlan, createSortie,
+  CampaignNetwork, EnemyEffects, CollapsibleSection, ReturnNetworkButton, FleetTerminal, I18nProvider, ViewportScaler, baseArea, createFlightPlan, createSortie,
   editFlightPlan, playable, getIntelAccessTier, hasTotalIntel, IntelAccessIndicator, MissionBriefing, missionEffectKey, missionPreview, useBattleClock, useFleetCampaign, useI18n,
 } from "@usaf/tactical";
 import type { FleetTacticalView } from "@usaf/tactical";
 import "@usaf/tactical/styles.css";
 import {
-  available, baseIds, campaignStatus, capacityUsed, dispatch, editAirborneRoute, endAction,
+  available, baseIds, campaignStatus, capacityUsed, dispatch, editAirborneRoute, endAction, endMission,
   freshCampaign, healthOf, battlefieldFor, missionSeed, missionFor, networkFor, remainingStages, objectiveView, prepare, reassignRecovery, recoveryAvailable,
-  restoreCampaign, executeSupport, supportAvailable, enemyFor, secondsLeft, sites, start, tick, updateDraft,
+  model, restoreCampaign, executeSupport, supportAvailable, enemyFor, secondsLeft, sites, start, tick, updateDraft,
 } from "./game";
 import { closureThreshold } from "./baseSupport";
 import type { BaseId, DeploymentDraft, MissionId } from "./game";
@@ -31,7 +31,6 @@ function App() {
   const [aircraftId, setAircraftId] = useState(state.deployment?.aircraftId ?? "B-01");
   const [support, setSupport] = useState(false);
   const [inspecting, setInspecting] = useState(false);
-  const [speed, setSpeed] = useState(8);
   const { action, deployment } = state;
   const result = !action && !deployment && state.result?.snapshot && !state.result.dismissed ? state.result : null;
   const activeScreen = Boolean(action || deployment || result || inspecting);
@@ -45,7 +44,7 @@ function App() {
     [action, result, deployment, inspecting, state, mission.id],
   );
   const preview = useMemo(() => missionPreview(missionSeed(state.seed, mission.id)), [state.seed, mission.id]);
-  useBattleClock(running, speed, setState, tick);
+  const simulation = useBattleClock(running, setState, tick);
 
   function selectAircraft(id: string) {
     setAircraftId(id);
@@ -108,7 +107,7 @@ function App() {
     const destination = frame.flight?.recovery ?? recovery ?? frame.base;
     const defaultRoute = createFlightPlan(sites[frame.base].point, designated?.point, sites[destination].point);
     const planned = draft?.route ?? defaultRoute;
-    const sortie = frame.flight?.sortie ?? createSortie(planned);
+    const sortie = frame.flight?.sortie ?? createSortie(planned, model);
     const canDispatch = !inspecting && !result && !action?.ending && frame.phase === "ready" && !frame.flight && targetAvailable && recoveryAvailableNow;
     const editable = !result && !action?.ending && (Boolean(frame.flight) || canDispatch);
     const scaleClock = action ? Math.ceil(secondsLeft(action)) : undefined;
@@ -119,10 +118,10 @@ function App() {
         target: designated ?? targets[0] ?? battlefield.target, extractionArea: baseArea(sites[destination].point),
       },
       overlay: {
-        aircraftLabel: "F-35B", baseLabel: t("起降基地", "AIR BASE"), selectedAircraftId: frame.id,
+        aircraftLabel: model, baseLabel: t("起降基地", "AIR BASE"), selectedAircraftId: frame.id,
         aircraft: state.frames.filter(({ phase }) => phase !== "lost").map((item) => ({
           id: item.id, active: Boolean(item.flight),
-          state: item.flight?.sortie.aircraft ?? item.parked ?? createSortie(createFlightPlan(sites[item.base].point, undefined, sites[item.base].point)).aircraft,
+          state: item.flight?.sortie.aircraft ?? item.parked ?? createSortie(createFlightPlan(sites[item.base].point, undefined, sites[item.base].point), model).aircraft,
         })),
         bases: baseIds.map((id) => ({
           id, label: id === "rear" ? t("后方", "MAIN") : id === "east" ? t("东基地", "EAST") : t("西基地", "WEST"),
@@ -144,7 +143,7 @@ function App() {
           const route = current.deployment?.drafts[frame.id]?.route ?? planned;
           return updateDraft(current, frame.id, {
             target, recovery,
-            route: command.type === "RESET" ? undefined : editFlightPlan(route, command, false),
+            route: editFlightPlan(route, command, false),
           });
         });
       },
@@ -155,13 +154,13 @@ function App() {
           {scaleClock !== undefined && <p className="hint">{t("剩余行动时间", "WINDOW REMAINING")} {scaleClock} {copy.common.secondsUnit}</p>}
           {result?.success && <p className="hint">{effect}</p>}
           <div className="button-row">
-            {!running && <button className="primary-button return-network-button" type="button"
-              onClick={() => {
-                if (result?.success || mission.id === "redeploy") setSelected(nextMission);
-                setState((current) => current.action ? current : {
-                  ...current, deployment: undefined, result: current.result && { ...current.result, dismissed: true },
-                });
-              }}>{copy.control.returnNetwork}</button>}
+            <ReturnNetworkButton running={running} onReturn={() => {
+              if (result?.success || mission.id === "redeploy") setSelected(nextMission);
+              if (running) setSupport(false);
+              setState((current) => current.action ? endMission(current) : {
+                ...current, deployment: undefined, result: current.result && { ...current.result, dismissed: true },
+              });
+            }} />
             {!running && !result && <button className="secondary-button" type="button" onClick={() => setState((current) => start(current, mission.id))}>
               {t("开启行动窗口", "OPEN OPERATION WINDOW")}</button>}
             {running && <button className="secondary-button" type="button" disabled={action?.ending}
@@ -204,8 +203,6 @@ function App() {
                 return dispatched === started ? current : dispatched;
               });
             }}>{t("派遣 ", "DISPATCH ") + frame.id}</button>
-            <button className="secondary-button" type="button" disabled={!editable}
-              onClick={() => saveDraft({ target, recovery })}>{copy.control.resetRoute}</button>
           </div>}
           {frame.phase === "waiting" && state.bases[frame.base].stock === 0 && <p className="hint">{t("当地暂无保障包", "NO LOCAL SERVICE PACKS")}</p>}
         </CollapsibleSection>
@@ -214,8 +211,8 @@ function App() {
     };
   }
 
-  return <FleetTerminal chapter="F-35B" subtitle={t("美国海军陆战队 · 前进基地指挥", "U.S. MARINE CORPS · FORWARD BASE COMMAND")}
-    seed={state.seed} running={running} speed={speed} onSpeed={setSpeed} view={view} onReset={(seed) => {
+  return <FleetTerminal chapter={model} subtitle={t("美国海军陆战队 · 前进基地指挥", "U.S. MARINE CORPS · FORWARD BASE COMMAND")}
+    seed={state.seed} running={running} simulation={simulation} view={view} onReset={(seed) => {
       if (state.used && !window.confirm(t("开始新的行动序列？", "Start a new campaign?"))) return;
       setState(freshCampaign(seed || "CROSSWIND"));
       setInspecting(false);

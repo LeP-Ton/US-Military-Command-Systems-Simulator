@@ -46,7 +46,7 @@ function saveTutorialStatus(status: "COMPLETED" | "DISMISSED"): void {
 
 export function App() {
   const { copy } = useI18n();
-  const { state, dispatch } = useGameController();
+  const { state, dispatch, simulation } = useGameController();
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [showBelief, setShowBelief] = useState(false);
   const [seedInput, setSeedInput] = useState(state.seed);
@@ -62,6 +62,7 @@ export function App() {
   const debugOverride = new URLSearchParams(window.location.search).get("ai-debug") === "1";
   const canUseAiDebug = debugOverride || hasTotalIntel(intelAccessTier);
   const currentNodeId = state.campaign.currentNodeId;
+  const currentNode = state.campaign.nodes.find((node) => node.id === currentNodeId);
   const currentDebrief = currentNodeId ? state.missionDebriefs[currentNodeId] : undefined;
   const startTutorial = useCallback(() => {
     // 每次点击都重新挂载引导，使已完成或正在进行的引导从当前页面对应步骤重新开始。
@@ -110,6 +111,7 @@ export function App() {
     <TerminalTopbar title={copy.app.title} subtitle={copy.app.subtitle}
       mark={<div className="brand-mark" aria-label={copy.app.aircraftSilhouette}><img className="brand-aircraft-silhouette" src={f117SideSilhouette} alt="" /></div>}
       seedInput={seedInput} onSeedInput={setSeedInput} volume={volume} onVolume={setVolume} onTutorial={startTutorial}
+      simulation={mission.status === "RUNNING" ? simulation : undefined}
       onInitialize={() => {
         dispatch({ type: "NEW_RUN", seed: seedInput });
         setSelectedIndex(null);
@@ -126,6 +128,7 @@ export function App() {
           ? <CampaignMap state={state} dispatch={dispatch} onLaunch={() => setCampaignView(false)} onPreview={(preview) => { setIntelligencePreview(preview); setCampaignView(false); }} onDebrief={(debrief) => { setActiveDebrief(debrief); setCampaignView(false); }} />
           : <MissionWorkspace
             mission={mission}
+            missionType={currentNode?.type}
             selectedIndex={selectedIndex}
             onSelect={setSelectedIndex}
             dispatch={dispatch}
@@ -135,7 +138,7 @@ export function App() {
             mapSelection={mapSelection}
             onMapSelectionChange={setMapSelection}
             onOpenCampaign={() => setCampaignView(true)}
-            onReturnCampaign={() => setCampaignView(true)}
+            onReturnCampaign={() => { setMapSelection(null); setCampaignView(true); }}
             onOpenDebrief={currentDebrief ? () => setActiveDebrief(currentDebrief) : undefined}
           />}
     {tutorialActive && <MissionTutorial

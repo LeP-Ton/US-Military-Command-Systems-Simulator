@@ -30,8 +30,7 @@ export type GameAction =
   | { type: "REMOVE_WAYPOINT"; index: number }
   | { type: "REORDER_WAYPOINT"; fromIndex: number; toIndex: number }
   | { type: "START" }
-  | { type: "TICK"; deltaSeconds: number }
-  | { type: "RESET" };
+  | { type: "TICK"; deltaSeconds: number };
 
 function getEditMode(state: RunState): "PLANNING" | "RUNNING" | undefined {
   const status = state.currentMission?.status;
@@ -40,7 +39,7 @@ function getEditMode(state: RunState): "PLANNING" | "RUNNING" | undefined {
 
 /**
  * 使用当前 Run 的持久状态准备指定节点任务。
- * 节点选择与任务重置必须共用这条路径，避免遗漏情报与任务成果带来的防空削弱。
+ * 节点选择与只读预览共用这条路径，避免遗漏情报与任务成果带来的防空削弱。
  */
 export function prepareCampaignMission(state: RunState, node: CampaignNode): MissionSession {
   return applyCampaignEffects(createMission(node.missionSeed), state.enemyState, {
@@ -80,9 +79,9 @@ export function gameReducer(state: RunState, action: GameAction): RunState {
       };
     }
     case "RETURN_CAMPAIGN": {
-      if (mission.status !== "SUCCESS" && mission.status !== "FAILED") return state;
+      if (mission.status === "PLANNING") return state;
       const currentNode = state.campaign.nodes.find((node) => node.id === state.campaign.currentNodeId);
-      if (!currentNode) return state;
+      if (!currentNode || (mission.status === "FAILED" && currentNode.status === "FAILED")) return state;
       const succeeded = mission.status === "SUCCESS";
       const progress = recordOutcome(progressFromNodes(state.campaign.nodes), currentNode.id, succeeded);
       const nodes = applyProgress(state.campaign.nodes, progress);
@@ -93,6 +92,11 @@ export function gameReducer(state: RunState, action: GameAction): RunState {
       return {
         ...state,
         status: runStatus,
+        // 飞行中返回网络要同时停止模拟，已结算的任务则保留原结果。
+        currentMission: mission.status === "RUNNING" ? {
+          ...mission, status: "FAILED",
+          events: appendEvents(mission, [createGameEvent(mission, "MISSION_FAILED", { reason: "ABORTED" })]),
+        } : mission,
         campaign: { ...state.campaign, nodes, currentNodeId: succeeded ? undefined : currentNode.id },
         enemyState: succeeded ? applyMissionEffect(state.enemyState, currentNode.type) : state.enemyState,
       };
@@ -173,7 +177,7 @@ export function gameReducer(state: RunState, action: GameAction): RunState {
     }
     case "TICK": {
       if (mission.status !== "RUNNING") return state;
-      const result = advanceFlight(mission.aircraft, mission.route, mission.weather, action.deltaSeconds);
+      const result = advanceFlight(mission.aircraft, mission.route, mission.weather, action.deltaSeconds, "F-117");
       const aircraft = result.aircraft;
       const autoAttack = canAttackTarget({ ...mission, aircraft });
       const target = autoAttack ? { ...mission.target, destroyed: true } : mission.target;
@@ -335,19 +339,6 @@ export function gameReducer(state: RunState, action: GameAction): RunState {
             },
           }
           : state.missionDebriefs,
-      };
-    }
-    case "RESET": {
-      if (mission.status !== "PLANNING") return state;
-      const currentNode = state.campaign.nodes.find((node) => node.id === state.campaign.currentNodeId);
-      if (!currentNode) return state;
-      const resetMission = prepareCampaignMission(state, currentNode);
-      return {
-        ...state,
-        currentMission: {
-          ...resetMission,
-          events: [createGameEvent(resetMission, "MISSION_RESET")],
-        },
       };
     }
   }

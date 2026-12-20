@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { gameConfig } from "../config/gameConfig";
+import { useSimulationSpeed } from "./useSimulationSpeed";
 
 export function useFleetCampaign<T>(key: string, fresh: () => T, restore: (state: unknown, version: number) => T | undefined) {
   const [state, setState] = useState<T>(() => {
@@ -35,7 +36,8 @@ export function useFleetCampaign<T>(key: string, fresh: () => T, restore: (state
   return [state, setState] as const;
 }
 
-export function useBattleClock<T>(running: boolean, speed: number, setState: Dispatch<SetStateAction<T>>, tick: (state: T, dt: number) => T) {
+export function useBattleClock<T>(running: boolean, setState: Dispatch<SetStateAction<T>>, tick: (state: T, dt: number) => T) {
+  const simulation = useSimulationSpeed();
   useEffect(() => {
     if (!running) return;
     let previous = performance.now();
@@ -46,7 +48,7 @@ export function useBattleClock<T>(running: boolean, speed: number, setState: Dis
       setState((current) => {
         // 倍速只增加子步数，保持移动与探测采用原战场的同一时间步。
         let next = current;
-        for (let i = 0; i < speed; i += 1) {
+        for (let i = 0; i < simulation.speed; i += 1) {
           const stepped = tick(next, dt);
           if (stepped === next) break;
           next = stepped;
@@ -55,5 +57,6 @@ export function useBattleClock<T>(running: boolean, speed: number, setState: Dis
       });
     }, 50);
     return () => window.clearInterval(timer);
-  }, [running, speed, setState, tick]);
+  }, [running, simulation.speed, setState, tick]);
+  return simulation;
 }

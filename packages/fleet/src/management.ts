@@ -1,10 +1,11 @@
 import type { Caption } from "@usaf/sim-core";
 import { buildNetwork, gameConfig, stepFleet } from "@usaf/tactical";
 import type {
-  AircraftState, MissionNodeType, MissionSession, MissionTarget, NetworkProgress, RouteState, Sortie, Stages, Vector2,
+  AircraftModel, AircraftState, MissionNodeType, MissionSession, MissionTarget, NetworkProgress, RouteState, Sortie, Stages, Vector2,
 } from "@usaf/tactical";
 
-export type FlightPhase = "ready" | "outbound" | "returning" | "waiting" | "servicing" | "lost";
+export type SortiePhase = "ready" | "outbound" | "returning" | "lost";
+export type FlightPhase = SortiePhase | "waiting" | "servicing";
 
 export interface FleetFrame<Flight = unknown, Id extends string = string> {
   id: Id;
@@ -13,12 +14,15 @@ export interface FleetFrame<Flight = unknown, Id extends string = string> {
   parked?: AircraftState;
   lastRoute?: RouteState;
   sorties: number;
+}
+
+export interface ServiceFrame<Flight = unknown> extends FleetFrame<Flight> {
   remaining: number;
   queuedAt: number;
 }
 
 export function readyFrame<Id extends string>(id: Id) {
-  return { id, phase: "ready" as const, sorties: 0, remaining: 0, queuedAt: 0 };
+  return { id, phase: "ready" as const, sorties: 0 };
 }
 
 export function depart<F extends FleetFrame>(frame: F, flight: NonNullable<F["flight"]>, transfer = false): F {
@@ -60,34 +64,33 @@ export function fleetTargets<T extends { id: string; point: Vector2 }>(
 
 // 各篇章在存档中保留原来的航班结构。适配器只负责读写出动信息和处理落地后的本地规则。
 interface FleetStep<F extends FleetFrame> {
+  model: AircraftModel;
   field: MissionSession;
   frames: readonly F[];
   targets: readonly MissionTarget[];
   integrity: Readonly<Record<string, number>>;
-  tick: number;
   dt: number;
-  assignment: (frame: F) => { sortie: Sortie; objective?: string } | undefined;
+  assignment: (frame: F) => { sortie: Sortie; objective?: string; attackAlongRoute?: boolean } | undefined;
   updateFlight: (frame: F, sortie: Sortie) => F;
-  land: (frame: F, landed: F, sortie: Sortie, missed: boolean) => F;
-  servicePaused?: (frame: F) => boolean;
+  land: (frame: F, landed: F, sortie: Sortie) => F;
 }
 
 export function advanceFleet<F extends FleetFrame>(step: FleetStep<F>) {
-  const { field, frames, targets, dt, tick } = step;
+  const { field, frames, targets, dt } = step;
   const inputs = frames.flatMap((frame) => {
     const flight = step.assignment(frame);
     if (!flight) return [];
-    return [{ id: frame.id, sortie: flight.sortie, target: targets.find((item) => item.id === flight.objective) }];
+    // 只有明确启用沿途攻击的架次才检查所有目标，转场和召回仍不攻击。
+    const scope = flight.attackAlongRoute
+      ? { routeTargets: targets }
+      : { target: targets.find((item) => item.id === flight.objective) };
+    return [{ id: frame.id, sortie: flight.sortie, ...scope }];
   });
-  const battle = stepFleet(field, inputs, dt);
+  const battle = stepFleet(field, inputs, dt, step.model);
   const integrity = { ...step.integrity };
   const log: Caption[] = [];
   const landings: F[] = [];
   const updated = frames.map((frame): F => {
-    if (frame.phase === "servicing" && !step.servicePaused?.(frame)) {
-      const remaining = Math.max(0, frame.remaining - dt);
-      return { ...frame, remaining, phase: remaining ? "servicing" : "ready", parked: remaining ? frame.parked : undefined };
-    }
     const update = battle.sorties.find((item) => item.id === frame.id);
     if (!update) return frame;
     const { id, hit, target, sortie } = update;
@@ -103,17 +106,16 @@ export function advanceFleet<F extends FleetFrame>(step: FleetStep<F>) {
       log.push([id + " 损失", id + " lost"]);
       return { ...parked, phase: "lost" };
     }
-    const missed = Boolean(target && integrity[target.id] > 0 && !sortie.fired);
-    const landed = step.land(frame, { ...parked, phase: "waiting", queuedAt: tick }, sortie, missed);
+    const landed = step.land(frame, { ...parked, phase: "ready" }, sortie);
     // 改降时仍在飞行，不能计为已回收。
-    if (landed.phase === "waiting") landings.push(landed);
+    if (!landed.flight) landings.push(landed);
     return landed;
   });
   return { frames: updated, field: battle.field, integrity, landings, log };
 }
 
 // 调用方提供本站可用物资和整备位，队列只按入队时间分配。未提供库存时视为不限量。
-export function scheduleService<F extends FleetFrame>(
+export function scheduleService<F extends ServiceFrame>(
   frames: readonly F[], bays: number, duration: number, atSite: (frame: F) => boolean = () => true, stock = Infinity,
 ) {
   const local = frames.filter(atSite);

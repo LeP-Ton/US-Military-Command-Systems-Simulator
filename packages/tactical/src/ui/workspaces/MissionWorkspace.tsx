@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { getWeatherSpeedFactor } from "../../domain/weatherSystem";
 import { simulationToMapPosition } from "../../domain/mapCoordinates";
-import type { MissionSession } from "../../domain/types";
+import type { MissionNodeType, MissionSession } from "../../domain/types";
 import type { GameAction } from "../../game/gameReducer";
 import { CollapsibleSection } from "../CollapsibleSection";
 import { ControlPanel } from "../ControlPanel";
@@ -21,6 +21,7 @@ export interface FlightTelemetry {
 
 interface MissionWorkspaceProps {
   mission: MissionSession;
+  missionType?: MissionNodeType;
   selectedIndex: number | null;
   onSelect: (index: number | null) => void;
   dispatch: (action: GameAction) => void;
@@ -51,7 +52,9 @@ export function MissionWorkspace(props: MissionWorkspaceProps) {
   const aircraftMapPosition = simulationToMapPosition(mission.aircraft.position);
 
   return <TacticalWorkspace
-    leftPanel={<ControlPanel mission={mission} selectedIndex={selectedIndex} onSelect={onSelect} dispatch={dispatch} onOpenCampaign={props.onOpenCampaign} onReturnCampaign={props.onReturnCampaign} onOpenDebrief={props.onOpenDebrief} chapterControls={props.chapterControls} readOnly={props.readOnly} />}
+    leftPanel={<ControlPanel mission={mission} missionType={props.missionType} selectedIndex={selectedIndex}
+      onSelect={onSelect} dispatch={dispatch} onOpenCampaign={props.onOpenCampaign} onReturnCampaign={props.onReturnCampaign}
+      onOpenDebrief={props.onOpenDebrief} chapterControls={props.chapterControls} readOnly={props.readOnly} />}
     mapStage={<TacticalMapStage
       variant="MISSION"
       mission={mission}

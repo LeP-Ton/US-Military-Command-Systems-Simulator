@@ -1,16 +1,32 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMission } from "../domain/factories";
-import { ControlPanel } from "./ControlPanel";
+import { ControlPanel, MissionControlHeader } from "./ControlPanel";
 
 afterEach(cleanup);
 
+describe("共用任务控制标题", () => {
+  it.each([
+    ["PLANNING", "等待航线确认"],
+    ["RUNNING", "航电系统在线"],
+    ["SUCCESS", "任务目标达成"],
+    ["FAILED", "任务终止"],
+  ] as const)("%s 显示对应的状态灯和提示，保留任务名称", (status, message) => {
+    render(<MissionControlHeader missionType="INTEL" status={status} />);
+    expect(screen.getByRole("heading", { name: "情报行动" })).toBeInTheDocument();
+    const line = screen.getByRole("status");
+    expect(line).toHaveTextContent(message);
+    expect(line.firstElementChild).toHaveClass("status-dot", `status-${status.toLowerCase()}`);
+  });
+});
+
 describe("ControlPanel 航点操作", () => {
-  it("规划页面使用规划任务标题和统一返回按钮", () => {
+  it("规划页面以当前任务名为标题，状态单独显示", () => {
     const mission = createMission("PLANNING-PAGE-COPY");
     render(
       <ControlPanel
         mission={mission}
+        missionType="SEAD"
         selectedIndex={null}
         onSelect={vi.fn()}
         dispatch={vi.fn()}
@@ -18,11 +34,33 @@ describe("ControlPanel 航点操作", () => {
         onReturnCampaign={vi.fn()}
       />,
     );
-    expect(screen.getByRole("heading", { name: "规划任务" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "防空压制" })).toBeInTheDocument();
+    expect(screen.getByText("等待航线确认")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "返回任务网络" })).toHaveClass("primary-button", "return-network-button");
+    expect(screen.queryByRole("button", { name: "结束任务" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "重置航线" })).not.toBeInTheDocument();
     expect(screen.getByText("指挥掩体")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /航点序列/ })).toHaveTextContent("0 个");
     expect(screen.getByRole("button", { name: /INS X 0100 \/ Y 0100/ })).toBeInTheDocument();
+  });
+
+  it("执行期间只有一个返回任务网络入口，点击后立即退出", () => {
+    const dispatch = vi.fn();
+    const onReturnCampaign = vi.fn();
+    const mission = createMission("END-MISSION");
+    mission.status = "RUNNING";
+    render(<ControlPanel mission={mission} missionType="INTEL" selectedIndex={null} onSelect={vi.fn()} dispatch={dispatch}
+      onOpenCampaign={vi.fn()} onReturnCampaign={onReturnCampaign} />);
+    expect(screen.getByRole("heading", { name: "情报行动" })).toBeInTheDocument();
+    expect(screen.getByText("航电系统在线")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "结束任务" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "重置航线" })).not.toBeInTheDocument();
+    const returnButton = screen.getByRole("button", { name: "返回任务网络" });
+    expect(returnButton).toHaveClass("primary-button", "return-network-button");
+    expect(returnButton).not.toHaveClass("danger-button");
+    fireEvent.click(returnButton);
+    expect(dispatch).toHaveBeenCalledWith({ type: "RETURN_CAMPAIGN" });
+    expect(onReturnCampaign).toHaveBeenCalledOnce();
   });
 
   it("飞机运行中禁用航点排序和删除按钮", () => {

@@ -1,7 +1,11 @@
 import type { CSSProperties, ReactNode } from "react";
 import { useI18n } from "../i18n/I18n";
+import { simulationRates, type SimulationSpeed } from "../game/useSimulationSpeed";
 import { FullscreenToggle } from "./FullscreenToggle";
 import { LanguageSelector } from "./LanguageSelector";
+import { TopbarSelector } from "./TopbarSelector";
+
+const speedOptions = simulationRates.map((rate) => ({ id: rate, content: `${rate}×` }));
 
 interface TerminalTopbarProps {
   title: string;
@@ -13,19 +17,22 @@ interface TerminalTopbarProps {
   volume: number;
   onVolume: (volume: number) => void;
   onTutorial?: () => void;
-  extraControls?: ReactNode;
+  simulation?: SimulationSpeed;
   disableInitialize?: boolean;
 }
 
 export function TerminalTopbar(props: TerminalTopbarProps) {
   const { copy } = useI18n();
+  const { simulation } = props;
   return <header className="topbar">
     <div className="brand-block">
       {props.mark}
       <div><h1>{props.title}</h1><p>{props.subtitle}</p></div>
     </div>
     <div className="topbar-controls">
-      {props.extraControls}
+      {import.meta.env.DEV && simulation && <TopbarSelector className="simulation-speed"
+        label={copy.app.simulationSpeed} title={copy.app.simulationSpeed} trigger={`${simulation.speed}×`}
+        highlight={simulation.speed > 1} value={simulation.speed} onChange={simulation.setSpeed} options={speedOptions} />}
       <LanguageSelector />
       {props.onTutorial && <button type="button" className="tutorial-trigger" onClick={props.onTutorial}>{copy.app.missionGuidance}</button>}
       <FullscreenToggle />

@@ -3,12 +3,14 @@ import { gameConfig } from "../config/gameConfig";
 import { createRun } from "../domain/factories";
 import { gameReducer } from "./gameReducer";
 import { loadRunProgress, saveRunProgress } from "./gamePersistence";
+import { useSimulationSpeed } from "./useSimulationSpeed";
 
 export function useGameController() {
   const [state, dispatch] = useReducer(gameReducer, undefined, () => loadRunProgress() ?? createRun());
   const lastFrame = useRef<number | null>(null);
   const stateRef = useRef(state);
   const mission = state.currentMission;
+  const simulation = useSimulationSpeed();
 
   useEffect(() => {
     stateRef.current = state;
@@ -38,12 +40,13 @@ export function useGameController() {
         gameConfig.loop.maxDeltaSeconds,
       );
       lastFrame.current = timestamp;
-      dispatch({ type: "TICK", deltaSeconds });
+      // 重复原始时间步，避免大步长跳过航点或雷达扫描。
+      for (let i = 0; i < simulation.speed; i++) dispatch({ type: "TICK", deltaSeconds });
       frameId = requestAnimationFrame(loop);
     };
     frameId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frameId);
-  }, [mission?.status]);
+  }, [mission?.status, simulation.speed]);
 
-  return { state, dispatch };
+  return { state, dispatch, simulation };
 }

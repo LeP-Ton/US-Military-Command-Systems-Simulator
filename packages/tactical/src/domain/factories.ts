@@ -27,7 +27,7 @@ export function createMission(seed: string): MissionSession {
     aircraft: {
       position: { ...insertionPoint },
       headingDegrees: 0,
-      speed: gameConfig.aircraft.speed,
+      speed: gameConfig.aircraft.speed["F-117"],
       fuelRemaining: gameConfig.aircraft.fuelCapacityDistance,
       fuelCapacity: gameConfig.aircraft.fuelCapacityDistance,
     },

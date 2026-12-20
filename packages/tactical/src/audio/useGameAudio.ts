@@ -38,7 +38,11 @@ export function useGameAudio(mission: MissionSession | undefined) {
   }, [mission?.events, mission?.id, mission?.status, mission?.engagement.stage]);
 
   useEffect(() => {
-    if (!mission) return;
+    if (!mission) {
+      // 机群直接退出时不会经过结果页，必须立即停止仍在循环的告警。
+      gameAudio.dispose();
+      return;
+    }
     gameAudio.syncMission(mission.status, mission.engagement.stage);
   }, [mission?.engagement.stage, mission?.status]);
 

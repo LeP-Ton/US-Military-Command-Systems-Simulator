@@ -1,13 +1,40 @@
 import { describe, expect, it } from "vitest";
-import { advanceBattlefield } from "./battlefield";
+import { advanceBattlefield, advanceFlight } from "./battlefield";
 import { createFleetBattlefield, createFlightPlan, createSortie, editFlightPlan, stepFleet } from "./fleet";
 
 describe("共用战场与编队", () => {
+  it.each([["F-117", 3.6], ["F-35A", 4.5], ["F-35B", 4.3]] as const)(
+    "%s 按机型速度移动，天气减速不累乘，耗油按距离计算", (model, speed) => {
+      const field = createFleetBattlefield("MODEL-SPEED");
+      const route = createFlightPlan({ x: 150, y: 850 }, undefined, { x: 600, y: 850 });
+      const sortie = createSortie(route, model);
+      expect(sortie.aircraft.speed).toBe(speed);
+      const storm = { ...field.weather[0], kind: "STORM" as const, x: 100, y: 800, width: 200, height: 200 };
+      const slow = advanceFlight(sortie.aircraft, route, [storm], 1, model);
+      expect(slow.aircraft.speed).toBeCloseTo(speed * 0.7);
+      const clear = advanceFlight(slow.aircraft, slow.route, [], 1, model);
+      expect(clear.aircraft.speed).toBe(speed);
+      expect(clear.aircraft.position.x).toBeCloseTo(150 + speed * 1.7);
+      expect(sortie.aircraft.fuelRemaining - clear.aircraft.fuelRemaining).toBeCloseTo(speed * 1.7);
+    },
+  );
+
+  it("不同机型在同一模拟时间得到相同天气，旧存档的瞬时速度不影响机型基准", () => {
+    const field = createFleetBattlefield("SHARED-WEATHER");
+    const route = createFlightPlan({ x: 150, y: 850 }, undefined, { x: 600, y: 850 });
+    const sortie = createSortie(route, "F-117");
+    const a = stepFleet(field, [{ id: "A-01", sortie }], 1, "F-35A");
+    const b = stepFleet(field, [{ id: "B-01", sortie }], 1, "F-35B");
+    expect(a.field.weather).toEqual(b.field.weather);
+    expect(a.field.weather).toEqual(advanceBattlefield(field, [], 0, 1).mission.weather);
+    expect(a.sorties[0].sortie.aircraft.speed / b.sorties[0].sortie.aircraft.speed).toBeCloseTo(4.5 / 4.3);
+  });
+
   it("多机使用同一份天气和扫描时钟，航线独立推进", () => {
     const field = createFleetBattlefield("FLEET-TEST");
-    const first = createSortie(createFlightPlan({ x: 150, y: 850 }, undefined, { x: 600, y: 850 }));
-    const second = createSortie(createFlightPlan({ x: 150, y: 850 }, undefined, { x: 150, y: 450 }));
-    const next = stepFleet(field, [{ id: "A-01", sortie: first }, { id: "A-02", sortie: second }], 1);
+    const first = createSortie(createFlightPlan({ x: 150, y: 850 }, undefined, { x: 600, y: 850 }), "F-35A");
+    const second = createSortie(createFlightPlan({ x: 150, y: 850 }, undefined, { x: 150, y: 450 }), "F-35A");
+    const next = stepFleet(field, [{ id: "A-01", sortie: first }, { id: "A-02", sortie: second }], 1, "F-35A");
     const sameStep = advanceBattlefield(field, [{ aircraft: first.aircraft }], 0, 1);
     expect(next.field.elapsedMs).toBe(1000);
     expect(next.field.weather).toEqual(sameStep.mission.weather);
@@ -31,12 +58,12 @@ describe("共用战场与编队", () => {
   it("分批起飞时各自累计本轮飞行时间", () => {
     const field = createFleetBattlefield("SORTIE-TIME");
     const route = createFlightPlan({ x: 150, y: 850 }, undefined, { x: 600, y: 850 });
-    const first = stepFleet(field, [{ id: "A-01", sortie: createSortie(route) }], 1);
+    const first = stepFleet(field, [{ id: "A-01", sortie: createSortie(route, "F-35A") }], 1, "F-35A");
     const second = stepFleet(first.field, [
       first.sorties[0],
-      { id: "A-02", sortie: createSortie(route) },
-      { id: "A-03", sortie: { ...createSortie(route), elapsedMs: undefined } },
-    ], 0.25);
+      { id: "A-02", sortie: createSortie(route, "F-35A") },
+      { id: "A-03", sortie: { ...createSortie(route, "F-35A"), elapsedMs: undefined } },
+    ], 0.25, "F-35A");
     expect(second.field.elapsedMs).toBe(1250);
     expect(second.sorties.map(({ sortie }) => sortie.elapsedMs)).toEqual([1250, 250, undefined]);
   });
@@ -47,10 +74,10 @@ describe("共用战场与编队", () => {
       ...field.radars[0], type: "ACQUISITION" as const, position: { x: 100, y: 100 }, range: 400,
       sweepAngleDegrees: 90, scanAccumulatorSeconds: 4,
     };
-    const atRisk = createSortie(createFlightPlan({ x: 150, y: 100 }, undefined, { x: 150, y: 500 }));
-    const outside = createSortie(createFlightPlan({ x: 900, y: 900 }, undefined, { x: 900, y: 600 }));
+    const atRisk = createSortie(createFlightPlan({ x: 150, y: 100 }, undefined, { x: 150, y: 500 }), "F-35B");
+    const outside = createSortie(createFlightPlan({ x: 900, y: 900 }, undefined, { x: 900, y: 600 }), "F-35B");
     const next = stepFleet({ ...field, radars: [radar], terrain: [], weather: [] },
-      [{ id: "A-01", sortie: atRisk }, { id: "A-02", sortie: outside }], 0.01);
+      [{ id: "A-01", sortie: atRisk }, { id: "A-02", sortie: outside }], 0.01, "F-35B");
     expect(next.field.radarContacts.some((contact) => contact.aircraftId === "A-01")).toBe(true);
     expect(next.field.radarContacts.every((contact) => contact.aircraftId !== "A-02")).toBe(true);
     expect(next.sorties[0].sortie.engagement.trackProgress).toBeGreaterThan(0);

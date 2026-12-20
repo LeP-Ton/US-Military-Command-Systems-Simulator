@@ -81,7 +81,7 @@ A mission consists of planning, continuous execution, strike, extraction, and se
 
 1. Enter an executable node from the mission network and plan waypoints on the tactical map.
 2. Confirm the route after considering limited radar intelligence, terrain, weather forecasts, and fuel margin.
-3. After launch, the mission cannot be paused, reset, or abandoned. The aircraft keeps moving.
+3. After launch, you cannot pause or reset the mission. Select RETURN TO MISSION NETWORK to exit immediately with the mission marked incomplete.
 4. The player may add or modify future legs beyond the current target waypoint. The flown path and current target remain locked.
 5. Entering the attack area releases the weapon, but does not complete the mission.
 6. Success requires both a destroyed target and entry into the extraction zone.

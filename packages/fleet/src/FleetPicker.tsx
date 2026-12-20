@@ -7,14 +7,19 @@ const phases: Record<FlightPhase, Caption> = {
   waiting: ["待整备", "Queued"], servicing: ["整备", "Servicing"], lost: ["损失", "Lost"],
 };
 
-export function FleetPicker<Id extends string>({ frames, selected, onSelect }: {
-  frames: readonly { id: Id; phase: FlightPhase }[];
+export function FleetPicker<Id extends string, F extends { id: Id; phase: FlightPhase }>({ frames, selected, onSelect, isPlanned }: {
+  frames: readonly F[];
   selected: Id;
   onSelect: (id: Id) => void;
+  isPlanned?: (frame: F) => boolean;
 }) {
   const { language } = useI18n();
+  const status = (item: F): Caption => {
+    if (!isPlanned) return phases[item.phase];
+    return isPlanned(item) ? ["已规划", "Planned"] : ["未规划", "Unplanned"];
+  };
   return <div className="fleet-pick">
     {frames.map((item) => <button key={item.id} type="button" aria-pressed={item.id === selected}
-      onClick={() => onSelect(item.id)}>{item.id} · {phases[item.phase][language === "zh" ? 0 : 1]}</button>)}
+      onClick={() => onSelect(item.id)}>{item.id} · {status(item)[language === "zh" ? 0 : 1]}</button>)}
   </div>;
 }

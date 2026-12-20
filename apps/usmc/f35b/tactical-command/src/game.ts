@@ -1,4 +1,4 @@
-import { advanceFleet, depart, fleetMissionSucceeded, fleetNetwork, fleetTargets, readyFrame, recallFleet, type FleetFrame } from "@usaf/fleet";
+import { advanceFleet, depart, fleetMissionSucceeded, fleetNetwork, fleetTargets, readyFrame, recallFleet, type ServiceFrame } from "@usaf/fleet";
 import type { Caption } from "@usaf/sim-core";
 import {
   applyCampaignEffects, campaignEffects, createFleetBattlefield, createFlightPlan, createSortie, editFlightPlan,
@@ -7,12 +7,13 @@ import {
 import type { MissionNodeType, NetworkProgress, Stages, GameAction, MissionSession, RouteState, Sortie, Vector2 } from "@usaf/tactical";
 
 import {
-  advanceSupport, admitService, baseIds, canOrder, closureThreshold, initialSupport, orderSupport, recoveryAvailable, sites,
+  advanceService, advanceSupport, admitService, baseIds, canOrder, closureThreshold, initialSupport, orderSupport, recoveryAvailable, sites,
 } from "./baseSupport";
 import type { BaseId, BaseSupport, ForwardId, SupportOrder } from "./baseSupport";
 export { baseIds, capacityUsed, recoveryAvailable, sites } from "./baseSupport";
 export type { BaseId, ForwardId } from "./baseSupport";
 
+export const model = "F-35B";
 export const maxWindows = 8;
 const windowLength = 720;
 
@@ -109,7 +110,7 @@ export interface Flight {
   objective?: string;
 }
 
-export interface Airframe extends FleetFrame<Flight> {
+export interface Airframe extends ServiceFrame<Flight> {
   base: BaseId;
 }
 
@@ -156,7 +157,7 @@ export function freshCampaign(seed = "CROSSWIND"): State {
     windowLimit: maxWindows,
     ...initialSupport(),
     frames: ["B-01", "B-02", "B-03", "B-04"].map((id) => ({
-      ...readyFrame(id), base: "rear",
+      ...readyFrame(id), base: "rear", remaining: 0, queuedAt: 0,
     })),
     completed: [], failed: [],
     integrity: {},
@@ -278,7 +279,7 @@ export function dispatch(state: State, id: string, objectiveId: string, recovery
   if (!target && (recovery === frame.base || !state.bases[recovery].active)) return state;
 
   const flight: Flight = {
-    sortie: createSortie(route ?? createFlightPlan(sites[frame.base].point, target?.point, sites[recovery].point)),
+    sortie: createSortie(route ?? createFlightPlan(sites[frame.base].point, target?.point, sites[recovery].point), model),
     origin: frame.base,
     recovery,
     fallback: state.bases[recovery].active ? undefined : frame.base,
@@ -334,6 +335,28 @@ function requestReturn(state: State): State {
 
 export const endAction = requestReturn;
 
+export function endMission(state: State): State {
+  const { action } = state;
+  if (!action) return state;
+  // 取消未落地的转场和预约。原基地若已被其他落地飞机占满，改在后方主基地待整备。
+  const parked: Record<BaseId, number> = { rear: 0, east: 0, west: 0 };
+  for (const frame of state.frames) {
+    if (!frame.flight && frame.phase !== "lost") parked[frame.base]++;
+  }
+  const frames = state.frames.map((frame): Airframe => {
+    if (!frame.flight) return frame;
+    const { origin } = frame.flight;
+    const base = state.bases[origin].active && parked[origin] < sites[origin].capacity ? origin : "rear";
+    parked[base]++;
+    return { ...frame, base, flight: undefined, phase: "waiting", queuedAt: action.tick, remaining: 0 };
+  });
+  const progress = action.mission === "redeploy" ? {} : recordOutcome(state, action.mission, false);
+  return report({
+    ...state, ...progress, ...advanceSupport(state, action.launches),
+    frames, action: null, deployment: undefined, result: null,
+  }, ["任务已结束，已用时段和现有进展保留", "Mission ended. Window spent and progress retained."]);
+}
+
 export function supportAvailable(state: State, id: ForwardId, order: SupportOrder): boolean {
   if (state.action || state.deployment || campaignStatus(state) !== "running") return false;
   return (order === "ship" || state.windowLimit - state.used > remainingStages(state)) && canOrder(state, id, order);
@@ -383,17 +406,16 @@ export function tick(state: State, dt = 0.05): State {
   const objectives = objectiveView(next, mission.id);
   const integrity = Object.fromEntries(mission.objectives.map((spec) => [spec.id, healthOf(next, mission.id, spec)]));
   const battle = advanceFleet({
-    field: active.battlefield, frames: next.frames, targets: objectives, integrity, tick: active.tick, dt,
+    model, field: active.battlefield, frames: advanceService(next.frames, active.restricted, dt), targets: objectives, integrity, dt,
     assignment: (frame) => frame.flight,
     updateFlight: (frame, sortie) => ({ ...frame, flight: { ...frame.flight!, sortie } }),
-    servicePaused: (frame) => active.restricted.includes(frame.base),
     land: (frame, landed, sortie) => {
       const flight = frame.flight!;
       // 旧版在途任务可以预约未开放的基地，恢复后按原备降点回收。
       if (!next.bases[flight.recovery].active) {
         return { ...frame, phase: "returning", flight: returning({ ...flight, sortie }, flight.fallback ?? flight.origin) };
       }
-      return { ...landed, base: flight.recovery };
+      return { ...landed, base: flight.recovery, phase: "waiting", queuedAt: active.tick };
     },
   });
   next = {
@@ -474,7 +496,7 @@ export function restoreCampaign(value: unknown, version: number): State | undefi
       return { ...frame, flight: {
         ...order,
         sortie: {
-          ...createSortie(createFlightPlan(legacyPosition(leg), target, sites[order.recovery].point)),
+          ...createSortie(createFlightPlan(legacyPosition(leg), target, sites[order.recovery].point), model),
           elapsedMs: undefined,
           fired: frame.phase === "returning" && Boolean(order.objective),
         },

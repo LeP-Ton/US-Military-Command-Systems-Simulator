@@ -7,6 +7,7 @@ import type { GameAction } from "../game/gameReducer";
 import f117TopSilhouette from "../assets/f117-top-silhouette.png";
 import type { MapElementSelection } from "./mapSelection";
 import type { MapOverlay } from "./mapOverlay";
+import { traceRoute } from "./routePath";
 import { useI18n } from "../i18n/I18n";
 import {
   getSelectionCornerSegments,
@@ -452,10 +453,7 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
       }
 
       context.beginPath();
-      mission.route.waypoints.forEach((waypoint, index) => {
-        if (index === 0) context.moveTo(waypoint.position.x, waypoint.position.y);
-        else context.lineTo(waypoint.position.x, waypoint.position.y);
-      });
+      traceRoute(context, mission.route.waypoints);
       context.strokeStyle = "rgba(98, 211, 178, 0.7)";
       context.lineWidth = 3 / metrics.scale;
       context.setLineDash([10 / metrics.scale, 7 / metrics.scale]);

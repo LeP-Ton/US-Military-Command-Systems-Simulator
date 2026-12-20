@@ -1,93 +1,330 @@
-import { getIntelAccessTier, hasTotalIntel, missionEffectKey, missionPreview, missionTypes } from "@usaf/tactical";
+import { createFlightPlan, getIntelAccessTier, hasTotalIntel, missionEffectKey, missionPreview, missionTypes } from "@usaf/tactical";
 import { describe, expect, it } from "vitest";
-import { available, frameIds, freshCampaign, networkFor, missionSeed, prepare, previewOperation, recall, enemyFor, serviceBays, serviceTime, restoreCampaign, start, tick, updateOrder } from "./game";
-import type { State } from "./game";
+import {
+  available, confirmRoutes, dispatchableFrames, editRoute, endMission, enemyFor, frameIds, freshCampaign, hasRoute, home, missionFor, missionSeed,
+  networkFor, planFor, prepare, previewOperation, restoreCampaign, tick,
+} from "./game";
+import type { FrameId, MissionId, State } from "./game";
 
+// 测试脚本扮演玩家，只在地图上添加航点。
+function plot(state: State, id: FrameId, target: { point: { x: number; y: number } }) {
+  return editRoute(state, id, { type: "ADD_WAYPOINT", position: target.point });
+}
+
+function planRoutes(state: State, id: MissionId, ids: readonly FrameId[]) {
+  let next = prepare(state, id);
+  if (next.operation?.mission !== id) return next;
+  const targets = missionFor(id).objectives;
+  for (const [index, frameId] of ids.entries()) {
+    next = plot(next, frameId, targets[index % targets.length]);
+  }
+  return next;
+}
+
+function launchPlanned(state: State, id: MissionId, ids: readonly FrameId[] = ["A-01", "A-02"]) {
+  return confirmRoutes(planRoutes(state, id, ids));
+}
+
+// 测试脚本只调整每机的首个航点，同一拍返航的飞机统一确认。
 function settle(initial: State): State {
   let state = initial;
-  for (let i = 0; i < 14000 && state.operation; i += 1) state = tick(state, 0.25);
+  for (let i = 0; i < 14000 && state.operation; i += 1) {
+    state = tick(state, 0.25);
+    const op = state.operation;
+    if (!op) break;
+    const ready = op.frames.filter((frame) => frame.phase === "ready" && frame.sorties > 0);
+    if (!ready.length) continue;
+    const needed = missionFor(op.mission).objectives.flatMap(({ id, point }) => {
+      const inbound = op.frames.filter((item) => {
+        const position = item.flight?.route.waypoints[1].position;
+        return item.phase === "outbound" && position?.x === point.x && position.y === point.y;
+      }).length;
+      return Array.from({ length: op.integrity[id] - inbound }, () => point);
+    });
+    for (const [index, frame] of ready.entries()) {
+      const position = needed[index];
+      if (position) {
+        state = editRoute(state, frame.id, hasRoute(frame)
+          ? { type: "MOVE_WAYPOINT", index: 1, position } : { type: "ADD_WAYPOINT", position });
+      } else if (hasRoute(frame)) {
+        state = editRoute(state, frame.id, { type: "REMOVE_WAYPOINT", index: 1 });
+      }
+    }
+    if (needed.length) state = confirmRoutes(state);
+  }
   expect(state.operation).toBeNull();
   return state;
 }
 
 describe("F-35A 机队战役", () => {
-  it("自动从同一基地再次出动，完成多耐久目标后回收并只结算一次任务影响", () => {
-    const initial = start(freshCampaign(), "survey", ["A-01"]);
-    let state = initial;
-    let observedSecondSortie = false;
-    for (let i = 0; i < 12000 && state.operation; i += 1) {
-      const operation = state.operation;
-      expect(operation.frames.slice(1).every((frame) => frame.phase === "ready")).toBe(true);
-      observedSecondSortie ||= operation.frames[0].sorties > 1;
-      state = tick(state, 0.25);
-    }
-    expect(observedSecondSortie).toBe(true);
+  it("在空或等待返航时结束任务立即退出，不结算成功或保留运行中的存档", () => {
+    const planned = planRoutes(freshCampaign(), "survey", frameIds);
+    expect(endMission(planned)).toBe(planned);
+    const active = confirmRoutes(planned);
+    active.operation!.integrity = { S1: 0, S2: 0 };
+    const ended = endMission(active);
+    expect(ended).toMatchObject({ operation: null, result: null, completed: [], failed: ["survey"] });
+    expect(tick(ended)).toBe(ended);
+    expect(endMission(ended)).toBe(ended);
+    const restored = restoreCampaign(JSON.parse(JSON.stringify(ended)), 2)!;
+    expect(restored.operation).toBeNull();
+    expect(available(restored, "survey")).toBe(true);
+    expect(available(restored, "turnaround")).toBe(true);
+    expect(prepare(restored, "survey").operation?.frames.every((frame) => !frame.flight && !hasRoute(frame))).toBe(true);
+  });
+
+  it("单机逐次确认航线，完成多耐久目标后回收并只结算一次任务影响", () => {
+    const initial = launchPlanned(freshCampaign(), "survey", ["A-01"]);
+    const state = settle(initial);
+    expect(state.result?.snapshot?.frames.slice(1).every((frame) => frame.sorties === 0)).toBe(true);
+    expect(state.result?.snapshot?.frames[0]).toMatchObject({ phase: "ready", sorties: 4 });
     expect(state.result).toMatchObject({ success: true, recoveries: 4, losses: 0 });
     expect(getIntelAccessTier(networkFor(state))).toBe(1);
     expect(available(state, "survey")).toBe(false);
-    expect(initial.operation?.frames[0].sorties).toBe(0);
+    expect(initial.operation?.frames[0].sorties).toBe(1);
   });
 
-  it("默认双机在真实时间步分配不同目标并完成首关", () => {
-    let state = tick(start(freshCampaign(), "survey", ["A-01", "A-02"]));
-    expect(state.operation?.frames.slice(0, 2).map(({ target }) => target)).toEqual(["S1", "S2"]);
+  it("双机各自保留上轮航线，回收后直接手动派遣完成首关", () => {
+    let state = launchPlanned(freshCampaign(), "survey");
+    const routes = state.operation!.frames.map(planFor);
+    for (let i = 0; i < 15000 && state.operation?.frames.some((frame) => frame.flight); i++) state = tick(state);
+    expect(state.operation?.recoveries).toBe(2);
+    expect(state.operation?.integrity).toEqual({ S1: 1, S2: 1 });
+    expect(state.operation!.frames.map(planFor)).toEqual(routes);
+    expect(dispatchableFrames(state.operation!).map(({ id }) => id)).toEqual(["A-01", "A-02"]);
+    state = confirmRoutes(state);
+    expect(state.operation!.frames.map(({ sorties }) => sorties)).toEqual([2, 2, 0, 0]);
+    expect(confirmRoutes(state)).toBe(state);
     for (let i = 0; i < 35000 && state.operation; i += 1) state = tick(state);
     expect(state.result).toMatchObject({ success: true, recoveries: 4, losses: 0 });
   });
 
+  it("多架飞机可飞同一条航线，不按耐久或在途数量改派", () => {
+    let state = prepare(freshCampaign(), "survey");
+    for (const id of frameIds) state = plot(state, id, missionFor("survey").objectives[1]);
+    const routes = state.operation!.frames.map(planFor);
+    const active = confirmRoutes(state);
+    expect(active.operation!.frames.map((frame) => frame.flight?.route)).toEqual(routes);
+    expect(active.operation!.frames.every((frame) => !("target" in frame))).toBe(true);
+  });
+
   it("两次情报任务开启全景，压制和打击影响终局战场，完整战役能够结算", () => {
-    const first = settle(start(freshCampaign(), "survey", frameIds));
-    const defense = settle(start(first, "service", frameIds));
+    const first = settle(launchPlanned(freshCampaign(), "survey", frameIds));
+    const defense = settle(launchPlanned(first, "service", frameIds));
     expect(getIntelAccessTier(networkFor(defense))).toBe(1);
     expect(enemyFor(defense).radarCoverageModifier).toBeCloseTo(0.9);
-    const intel = settle(start(defense, "fusion", frameIds));
+    const intel = settle(launchPlanned(defense, "fusion", frameIds));
     expect(getIntelAccessTier(networkFor(intel))).toBe(2);
     expect(intel.fullView).toBe(true);
     expect(prepare({ ...intel, fullView: false }, "screen").fullView).toBe(true);
-    expect(start(intel, "final")).toBe(intel);
-    const strike = settle(start(intel, "screen", frameIds));
-    const final = start(strike, "final", frameIds);
+    expect(launchPlanned(intel, "final")).toBe(intel);
+    const strike = settle(launchPlanned(intel, "screen", frameIds));
+    const final = launchPlanned(strike, "final", frameIds);
     expect(final.operation?.battlefield.radarScanRateModifier).toBeCloseTo(0.7 * 0.9);
     expect(settle(final).completed).toEqual(["survey", "service", "fusion", "screen", "final"]);
   });
 
-  it("失败不生效，改选后仅改变敌方扫描，席位和整备时间固定", () => {
+  it("失败不生效，改选后仅改变敌方扫描", () => {
     const initial = freshCampaign();
     expect(networkFor(initial).nodes).toHaveLength(10);
-    expect(start(initial, "service")).toBe(initial);
-    const failed = settle(recall(start(initial, "survey")));
+    expect(launchPlanned(initial, "service")).toBe(initial);
+    const lost = launchPlanned(initial, "survey", frameIds);
+    lost.operation!.frames = lost.operation!.frames.map((frame) => ({ ...frame, phase: "lost", flight: undefined }));
+    const failed = tick(lost);
     expect(getIntelAccessTier(networkFor(failed))).toBe(0);
     expect(enemyFor(failed)).toEqual(enemyFor(initial));
-    const strike = settle(start(failed, "turnaround", frameIds));
+    const strike = settle(launchPlanned(failed, "turnaround", frameIds));
     expect(networkFor(strike).nodes[0].status).toBe("EXPIRED");
     expect(enemyFor(strike).radarScanRateModifier).toBeCloseTo(0.9);
-    expect(start(strike, "survey")).toBe(strike);
-    const next = start(strike, "service");
-    next.operation!.frames[0].phase = "waiting";
-    next.operation!.frames[1].phase = "waiting";
-    const queue = tick(next).operation!.frames;
-    expect(serviceTime).toBe(20);
-    expect(serviceBays).toBe(1);
-    expect(queue[0]).toMatchObject({ phase: "servicing", remaining: 20 });
-    expect(queue[1].phase).toBe("waiting");
+    expect(launchPlanned(strike, "survey")).toBe(strike);
+  });
+
+  it("返航后持续待命，刷新不自动起飞，确认航线只启动一次", () => {
+    const active = tick(launchPlanned(freshCampaign(), "survey", ["A-01"]));
+    expect(active.operation!.frames[0].flight?.aircraft.speed).toBe(4.5);
+    // 本用例要求飞机安全返航，避免与雷达相遇的时机影响待命指令验证。
+    active.operation!.battlefield.radars = [];
+    let state = active;
+    for (let i = 0; i < 3000 && state.operation?.recoveries === 0; i++) state = tick(state, 0.25);
+    state = restoreCampaign(JSON.parse(JSON.stringify(state)), 2)!;
+    for (let i = 0; i < 100; i++) state = tick(state, 0.25);
+    const frame = state.operation!.frames[0];
+    expect(frame).toMatchObject({ phase: "ready", sorties: 1 });
+    expect(frame).not.toHaveProperty("remaining");
+    expect(frame).not.toHaveProperty("queuedAt");
+    expect(frame).not.toHaveProperty("target");
+    expect(planFor(frame)).toEqual(active.operation!.frames[0].flight!.route);
+    expect(frame.lastRoute?.activeWaypointIndex).toBe(3);
+    expect(planFor(frame).activeWaypointIndex).toBe(1);
+    const next = confirmRoutes(state);
+    expect(next.operation!.frames[0]).toMatchObject({ phase: "outbound", sorties: 2 });
+    expect(next.operation!.frames[0].flight).toMatchObject({ route: planFor(frame), fired: false, elapsedMs: 0 });
+    expect(confirmRoutes(next)).toBe(next);
+  });
+
+  it("保留飞行中调整的航点，旧档可恢复，改画和清空后刷新不回填旧航线", () => {
+    let state = prepare(freshCampaign(), "survey");
+    state = plot(state, "A-01", { point: { x: 200, y: 730 } });
+    state = plot(state, "A-01", { point: { x: 260, y: 710 } });
+    state = editRoute(confirmRoutes(state), "A-01", { type: "MOVE_WAYPOINT", index: 2, position: { x: 230, y: 680 } });
+    state.operation!.battlefield.radars = [];
+    const route = state.operation!.frames[0].flight!.route;
+    expect(route.waypoints[2].position).toEqual({ x: 230, y: 680 });
+    for (let i = 0; i < 500 && !state.operation!.recoveries; i++) state = tick(state, 0.25);
+    const frame = state.operation!.frames[0];
+    expect(frame.phase).toBe("ready");
+    expect(planFor(frame)).toEqual(route);
+    expect(frame.lastRoute!.waypoints[2].status).toBe("COMPLETED");
+    const reload = (saved: State) => restoreCampaign(JSON.parse(JSON.stringify(saved)), 2)!;
+    const legacy = structuredClone(state);
+    delete legacy.operation!.frames[0].plan;
+    expect(planFor(reload(legacy).operation!.frames[0])).toEqual(route);
+    const moved = reload(editRoute(state, "A-01", { type: "MOVE_WAYPOINT", index: 1, position: { x: 275, y: 700 } }));
+    expect(planFor(moved.operation!.frames[0]).waypoints[1].position).toEqual({ x: 275, y: 700 });
+    expect(moved.operation!.frames[0].lastRoute).toEqual(frame.lastRoute);
+    const remove = (current: State) => editRoute(current, "A-01", { type: "REMOVE_WAYPOINT", index: 1 });
+    const restored = reload(remove(remove(moved)));
+    expect(hasRoute(restored.operation!.frames[0])).toBe(false);
+    expect(confirmRoutes(restored)).toBe(restored);
+  });
+
+  it("空航线不可出动，删除最后一个航点只清除当前飞机的航线", () => {
+    const empty = prepare(freshCampaign(), "survey");
+    expect(confirmRoutes(empty)).toBe(empty);
+    expect(empty.operation!.frames.some(hasRoute)).toBe(false);
+    expect(planFor(empty.operation!.frames[0]).waypoints.map((wp) => wp.kind)).toEqual(["INSERTION", "RECOVERY"]);
+    const planned = planRoutes(freshCampaign(), "survey", ["A-02", "A-04"]);
+    const removed = editRoute(planned, "A-02", { type: "REMOVE_WAYPOINT", index: 1 });
+    expect(removed.operation!.frames.map(hasRoute)).toEqual([false, false, false, true]);
+    const cleared = editRoute(removed, "A-04", { type: "REMOVE_WAYPOINT", index: 1 });
+    expect(confirmRoutes(cleared)).toBe(cleared);
+  });
+
+  it("航线不经过任何目标也能出动，返航后没有命中和自动补飞", () => {
+    const planned = plot(prepare(freshCampaign(), "survey"), "A-03", { point: { x: 250, y: 730 } });
+    expect(dispatchableFrames(planned.operation!)).toHaveLength(1);
+    let state = confirmRoutes(planned);
+    expect(state.operation!.frames[2].flight?.route).toEqual(planned.operation!.frames[2].plan?.route);
+    state.operation!.battlefield.radars = [];
+    for (let i = 0; i < 500; i++) state = tick(state, 0.25);
+    expect(state.operation!.integrity).toEqual({ S1: 2, S2: 2 });
+    expect(state.operation!.frames[2]).toMatchObject({ phase: "ready", sorties: 1 });
+  });
+
+  it("航段穿过攻击区即可命中，无需在区内设点，单次出动只攻击途中首个有效目标", () => {
+    const [first, second] = missionFor("survey").objectives;
+    const beyond = { x: first.point.x + 76, y: first.point.y - 82 };
+    const planned = plot(prepare(freshCampaign(), "survey"), "A-01", { point: beyond });
+    let state = confirmRoutes(plot(planned, "A-01", second));
+    state.operation!.battlefield.radars = [];
+    for (let i = 0; i < 2200 && !state.operation?.recoveries; i++) state = tick(state, 0.25);
+    expect(state.operation!.recoveries).toBe(1);
+    expect(state.operation!.integrity).toEqual({ S1: 1, S2: 2 });
+  });
+
+  it("跳过已摧毁的目标，沿航线攻击下一处有效目标", () => {
+    const [first, second] = missionFor("survey").objectives;
+    let state = confirmRoutes(plot(plot(prepare(freshCampaign(), "survey"), "A-01", first), "A-01", second));
+    state.operation!.integrity.S1 = 0;
+    state.operation!.battlefield.radars = [];
+    for (let i = 0; i < 2200 && !state.operation?.recoveries; i++) state = tick(state, 0.25);
+    expect(state.operation!.integrity).toEqual({ S1: 0, S2: 1 });
+  });
+
+  it("刷新后只派遣实际有航线的飞机，保留自定义航点并忽略旧档指定目标", () => {
+    const first = editRoute(prepare(freshCampaign(), "survey"), "A-04", { type: "ADD_WAYPOINT", position: { x: 420, y: 730 } });
+    const planned = editRoute(first, "A-04", { type: "ADD_WAYPOINT", position: missionFor("survey").objectives[1].point });
+    const saved = JSON.parse(JSON.stringify(planned));
+    saved.operation.frames[3].plan.assignedTarget = "S1";
+    const restored = restoreCampaign(saved, 2)!;
+    expect(restored.operation!.frames[3].plan).not.toHaveProperty("assignedTarget");
+    const active = confirmRoutes(restored);
+    expect(active.operation!.frames.map((frame) => frame.sorties)).toEqual([0, 0, 0, 1]);
+    expect(active.operation!.frames[3]).not.toHaveProperty("target");
+    expect(active.operation!.frames[3].flight?.route).toEqual(planned.operation!.frames[3].plan?.route);
+    expect(confirmRoutes(active)).toBe(active);
+  });
+
+  it("在空时可再次确认全部有航线的待命机，保留战场和既有航班", () => {
+    const active = tick(launchPlanned(freshCampaign(), "survey", ["A-01"]), 1);
+    expect(confirmRoutes(active)).toBe(active);
+    const second = missionFor("survey").objectives[1];
+    const planned = plot(plot(active, "A-02", second), "A-04", second);
+    const next = confirmRoutes(planned);
+    expect(next.operation!.frames.map(({ sorties }) => sorties)).toEqual([1, 1, 0, 1]);
+    expect(next.operation!.frames[0]).toBe(active.operation!.frames[0]);
+    expect(next.operation!.battlefield).toBe(active.operation!.battlefield);
+    expect(next.operation!.tick).toBe(1);
+    expect(next.operation!.log).toContainEqual(active.operation!.log[0]);
+    expect(confirmRoutes(next)).toBe(next);
+    const pending = plot(next, "A-03", second);
+    pending.operation!.integrity = { S1: 0, S2: 0 };
+    expect(confirmRoutes(pending)).toBe(pending);
+  });
+
+  it("旧版待命机的自动直达航点和目标不作为玩家指令", () => {
+    const state = prepare(freshCampaign(), "survey");
+    const op = state.operation!;
+    const route = createFlightPlan(home, missionFor("survey").objectives[0].point, home);
+    const frames = op.frames.map((frame) => ({ ...frame, plan: { objectiveId: "S1", route } }));
+    const restored = restoreCampaign({ ...state, operation: { ...op, frames } }, 2)!;
+    expect(restored.operation!.frames.some(hasRoute)).toBe(false);
+    expect(confirmRoutes(restored).operation?.status).toBe("planning");
+  });
+
+  it.each([1, 2])("版本 %i 旧档保留航线与回收次数，忽略旧编组和自动出动指令", (version) => {
+    const state = planRoutes(freshCampaign(), "survey", ["A-01"]);
+    const legacy = {
+      ...state.operation!,
+      frames: state.operation!.frames.map((frame) => ({
+        ...frame, plan: frame.plan && { objectiveId: "S1", route: frame.plan.route },
+        included: frame.id !== "A-01", order: { repeat: true, target: "S2" },
+      })),
+    };
+    const planned = restoreCampaign({ ...state, operation: legacy }, version)!;
+    expect(planned.operation!.frames[0]).not.toHaveProperty("included");
+    expect(confirmRoutes(planned).operation?.frames.map((frame) => frame.sorties)).toEqual([1, 0, 0, 0]);
+    const operation = {
+      ...legacy, status: "running", recoveries: 2,
+      frames: legacy.frames.map((frame, index) => index > 1 ? frame : {
+        ...frame, sorties: 1, phase: index ? "waiting" : "servicing", remaining: index ? 0 : 12, queuedAt: 5,
+      }),
+      log: [["A-01 已返航，进入整备队列", "A-01 recovered and queued for service"]],
+    };
+    const resumed = restoreCampaign({ ...state, operation }, version)!;
+    expect(resumed.operation!.frames.every((frame) => frame.phase === "ready")).toBe(true);
+    expect(resumed.operation!.log).toEqual([["A-01 已返航", "A-01 recovered"]]);
+    const next = tick(resumed).operation!;
+    expect(next.recoveries).toBe(2);
+    expect(next.frames[0]).toMatchObject({ phase: "ready", sorties: 1 });
+    expect(next.frames[0]).not.toHaveProperty("order");
+    expect(confirmRoutes(resumed).operation?.frames[0].sorties).toBe(2);
+    expect(next.frames[1]).toMatchObject({ phase: "ready", sorties: 1 });
+    expect(next.frames[0]).not.toHaveProperty("remaining");
+    expect(next.frames[1]).not.toHaveProperty("queuedAt");
+    const result = { mission: "survey", recoveries: 2, losses: 0, success: false, snapshot: operation };
+    const finished = restoreCampaign({ ...freshCampaign(), result }, version)!;
+    expect(finished.result?.snapshot?.frames).toEqual(resumed.operation!.frames);
+    expect(tick(finished)).toBe(finished);
   });
 
   it("两次指挥打击达到共同下限，长机单次命中只扣一点耐久", () => {
     const state = freshCampaign();
     state.completed = ["survey", "relay", "fusion", "payload"];
-    let final = start(state, "final", ["A-01"]);
+    let final = launchPlanned(state, "final", ["A-01"]);
     expect(final.operation?.battlefield.commanderCoordinationModifier).toBeCloseTo(0.45);
     for (let i = 0; i < 1600 && final.operation?.integrity.F1 === 3; i++) final = tick(final, 0.25);
     expect(final.operation?.integrity.F1).toBe(2);
   });
 
-  it("旧战役的阶段顺序、情报和当前任务可延续，旧升级不再改变整备", () => {
+  it("旧战役的阶段顺序、情报和当前任务可延续，移除旧升级字段", () => {
     const old = { ...freshCampaign(), effectVersion: undefined, completed: ["survey", "fusion"], bays: 2, quality: 100 };
     const resumed = restoreCampaign(old, 2)!;
     expect(available(resumed, "service")).toBe(true);
     expect(available(resumed, "fusion")).toBe(false);
     expect(getIntelAccessTier(networkFor(resumed))).toBe(2);
     expect(resumed).not.toHaveProperty("quality");
+    expect(resumed).not.toHaveProperty("bays");
     expect(available(resumed, "final")).toBe(false);
     expect(restoreCampaign(JSON.parse(JSON.stringify(resumed)), 2)?.legacyStages).toEqual(resumed.legacyStages);
   });
@@ -101,14 +338,14 @@ describe("F-35A 机队战役", () => {
   it("锁定任务可按当前权限只读预览，预览不能解锁或启动行动", () => {
     const state = freshCampaign();
     const preview = previewOperation(state, "fusion");
-    expect(preview.frames.every((frame) => !frame.order.repeat)).toBe(true);
+    expect(preview.frames.every((frame) => !hasRoute(frame))).toBe(true);
     expect(state.operation).toBeNull();
-    expect(start(state, "fusion")).toBe(state);
+    expect(launchPlanned(state, "fusion")).toBe(state);
     state.completed = ["survey"];
     const confirmed = previewOperation(state, "fusion");
     expect(confirmed.battlefield.radars).toEqual(preview.battlefield.radars);
     expect(confirmed.battlefield.radarIntel.every((report) => report.level === "CONFIRMED")).toBe(true);
-    expect(start(state, "fusion")).toBe(state);
+    expect(launchPlanned(state, "fusion")).toBe(state);
   });
 
   it("A-01 与 A-05 由同一情报分类按路线选择说明，后续选择不会改写首次战果", () => {
@@ -127,8 +364,9 @@ describe("F-35A 机队战役", () => {
   it("跳过 A-01 后完成 A-05 只能核实雷达，预览数据与实际战场一致", () => {
     const state = freshCampaign();
     state.completed = ["turnaround", "service"];
-    const running = start(state, "fusion");
+    const running = launchPlanned(state, "fusion");
     running.operation!.recoveries = 1;
+    running.operation!.frames = previewOperation(state, "fusion").frames;
     running.operation!.integrity = { V1: 0, V2: 0 };
     const done = tick(running);
     const tier = getIntelAccessTier(networkFor(done));
@@ -148,7 +386,7 @@ describe("F-35A 机队战役", () => {
   });
 
   it("迁移在途百分比旧档时只更新情报，伪高百分比和旧开关都不能越权", () => {
-    const active = tick(start(freshCampaign(), "survey"));
+    const active = tick(launchPlanned(freshCampaign(), "survey"));
     const saved = { ...active, quality: 100, fullView: true };
     const limited = restoreCampaign(saved, 2)!;
     expect(limited.fullView).toBe(false);
@@ -162,18 +400,20 @@ describe("F-35A 机队战役", () => {
     expect(restoreCampaign(JSON.parse(JSON.stringify(upgraded)), 2)).toEqual(upgraded);
   });
 
-  it("召回取消后续自动出动，等在空飞机落地再结算", () => {
-    const initial = tick(start(freshCampaign(), "survey", ["A-01", "A-02"]));
-    const assigned = updateOrder(initial, "A-03", { repeat: true, target: "S2" });
-    const returning = recall(assigned);
-    expect(returning.operation?.frames.map((frame) => frame.phase)).toEqual(["returning", "returning", "ready", "ready"]);
-    expect(settle(returning).result).toMatchObject({ success: false, recoveries: 2 });
+  it("旧召回存档恢复为正常行动，已在返航的飞机不改变路线", () => {
+    const state = tick(launchPlanned(freshCampaign(), "survey", ["A-01"]));
+    const operation = { ...state.operation!, status: "recalling" };
+    operation.frames[0] = { ...operation.frames[0], phase: "returning" };
+    const resumed = restoreCampaign({ ...state, operation }, 2)!;
+    expect(resumed.operation?.status).toBe("running");
+    expect(resumed.operation?.frames[0].flight).toEqual(operation.frames[0].flight);
+    expect(confirmRoutes(resumed)).toBe(resumed);
   });
 
   it("全部飞机损失时结束任务，保留同一节点的重试机会", () => {
-    const initial = start(freshCampaign(), "survey", frameIds);
+    const initial = launchPlanned(freshCampaign(), "survey", frameIds);
     const lost: State = { ...initial, operation: {
-      ...initial.operation!, frames: initial.operation!.frames.map((frame) => ({ ...frame, phase: "lost" })),
+      ...initial.operation!, frames: initial.operation!.frames.map((frame) => ({ ...frame, phase: "lost", flight: undefined })),
     } };
     const finished = tick(lost, 0.25);
     expect(finished.result).toMatchObject({ success: false, losses: 4 });
@@ -181,7 +421,7 @@ describe("F-35A 机队战役", () => {
   });
 
   it("旧版在空存档保留目标进度，转换当前坐标与回收点", () => {
-    const state = start(freshCampaign(), "survey", ["A-01"]);
+    const state = launchPlanned(freshCampaign(), "survey", ["A-01"]);
     const { battlefield: _battlefield, frames, ...operation } = state.operation!;
     const legacy = { ...state, operation: {
       ...operation, integrity: { S1: 1, S2: 2 },

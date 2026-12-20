@@ -2,14 +2,33 @@ import type { ReactNode } from "react";
 import { canEditWaypoint, getPlannedRouteDistance, getRemainingRouteDistance } from "../domain/route";
 import { simulationToMapPosition } from "../domain/mapCoordinates";
 import { distanceBetween, distanceToExtraction } from "../domain/missionRules";
-import type { MissionSession } from "../domain/types";
+import type { MissionNodeType, MissionSession, MissionStatus } from "../domain/types";
 import type { GameAction } from "../game/gameReducer";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { WeatherForecastPanel } from "./WeatherForecastPanel";
 import { useI18n } from "../i18n/I18n";
 
+export function MissionControlHeader({ missionType, status }: { missionType?: MissionNodeType; status: MissionStatus }) {
+  const { copy } = useI18n();
+  return <>
+    <div className="section-kicker">{copy.control.kicker}</div>
+    <h2>{missionType ? copy.enums.missionType[missionType] : copy.control.status[status]}</h2>
+    <div className="status-line" role="status">
+      <span className={`status-dot status-${status.toLowerCase()}`} aria-hidden="true" />
+      {copy.control.statusMessage[status]}
+    </div>
+  </>;
+}
+
+export function ReturnNetworkButton({ running, onReturn }: { running: boolean; onReturn: () => void }) {
+  const { copy } = useI18n();
+  return <button type="button" className="primary-button return-network-button"
+    title={running ? copy.control.returnNetworkHint : undefined} onClick={onReturn}>{copy.control.returnNetwork}</button>;
+}
+
 interface ControlPanelProps {
   mission: MissionSession;
+  missionType?: MissionNodeType;
   selectedIndex: number | null;
   onSelect: (index: number | null) => void;
   dispatch: (action: GameAction) => void;
@@ -20,7 +39,7 @@ interface ControlPanelProps {
   readOnly?: boolean;
 }
 
-export function ControlPanel({ mission, selectedIndex, onSelect, dispatch, onOpenCampaign, onReturnCampaign, onOpenDebrief, chapterControls, readOnly = false }: ControlPanelProps) {
+export function ControlPanel({ mission, missionType, selectedIndex, onSelect, dispatch, onOpenCampaign, onReturnCampaign, onOpenDebrief, chapterControls, readOnly = false }: ControlPanelProps) {
   const { copy } = useI18n();
   const editable = !readOnly && (mission.status === "PLANNING" || mission.status === "RUNNING");
   const editMode = mission.status === "RUNNING" ? "RUNNING" : "PLANNING";
@@ -34,16 +53,15 @@ export function ControlPanel({ mission, selectedIndex, onSelect, dispatch, onOpe
     <aside className="control-panel">
       {chapterControls ?? <>
       <section className="panel-section mission-status">
-        <div className="section-kicker">{copy.control.kicker}</div>
-        <h2>{copy.control.status[mission.status]}</h2>
-        <div className="status-line">
-          <span className={`status-dot status-${mission.status.toLowerCase()}`} />
-          {copy.control.statusMessage[mission.status]}
-        </div>
+        <MissionControlHeader missionType={missionType} status={mission.status} />
         <div className="button-row">
-          {mission.status === "PLANNING" && (
-            <button className="primary-button return-network-button" onClick={onOpenCampaign}>{copy.control.returnNetwork}</button>
-          )}
+          {(mission.status !== "RUNNING" || !readOnly) && <ReturnNetworkButton running={mission.status === "RUNNING"}
+            onReturn={() => {
+              if (mission.status === "PLANNING") return onOpenCampaign();
+              dispatch({ type: "RETURN_CAMPAIGN" });
+              onSelect(null);
+              onReturnCampaign();
+            }} />}
           {mission.status === "PLANNING" && (
             <button
               className="primary-button"
@@ -54,17 +72,8 @@ export function ControlPanel({ mission, selectedIndex, onSelect, dispatch, onOpe
               {copy.control.confirmRoute}
             </button>
           )}
-          {mission.status === "PLANNING" && <button className="secondary-button" onClick={() => dispatch({ type: "RESET" })}>
-            {copy.control.resetRoute}
-          </button>}
           {(mission.status === "SUCCESS" || mission.status === "FAILED") && (
             mission.status === "SUCCESS" && onOpenDebrief ? <button className="secondary-button" onClick={onOpenDebrief}>{copy.control.debriefMission}</button> : null
-          )}
-          {(mission.status === "SUCCESS" || mission.status === "FAILED") && (
-            <button className="primary-button return-network-button" onClick={() => {
-              dispatch({ type: "RETURN_CAMPAIGN" });
-              onReturnCampaign();
-            }}>{copy.control.returnNetwork}</button>
           )}
         </div>
       </section>

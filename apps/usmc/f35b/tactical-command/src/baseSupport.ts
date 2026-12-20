@@ -99,6 +99,15 @@ export function recoveryAvailable(state: State, frame: Airframe, base: BaseId): 
   return state.bases[base].active && capacityUsed(state, base, frame.id) < sites[base].capacity;
 }
 
+// 只推进本步开始前已占用席位的飞机，新落地的飞机在回收结算后入队。
+export function advanceService(frames: Airframe[], restricted: readonly BaseId[], dt: number): Airframe[] {
+  return frames.map((frame) => {
+    if (frame.phase !== "servicing" || restricted.includes(frame.base)) return frame;
+    const remaining = Math.max(0, frame.remaining - dt);
+    return { ...frame, remaining, phase: remaining ? "servicing" : "ready", parked: remaining ? frame.parked : undefined };
+  });
+}
+
 export function admitService(state: State): State {
   const action = state.action!;
   let frames = state.frames;
