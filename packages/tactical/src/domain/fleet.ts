@@ -4,7 +4,7 @@ import { advanceEngagement, createEngagementState } from "./engagementSystem";
 import { createGameEvent, createMission } from "./factories";
 import { distanceBetween } from "./missionRules";
 import { clampToWorld, moveWaypoint, removeWaypoint, reorderWaypoint } from "./route";
-import type { AircraftState, EngagementState, GameEvent, MissionSession, MissionTarget, RadarState, RouteState, Vector2, Waypoint } from "./types";
+import type { AircraftState, EngagementState, GameEvent, MissionSession, MissionTarget, RouteState, Vector2, Waypoint } from "./types";
 import type { GameAction } from "../game/gameReducer";
 
 export interface Sortie {
@@ -94,29 +94,6 @@ export function editFlightPlan(route: RouteState, action: GameAction, running: b
     case "REORDER_WAYPOINT": return reorderWaypoint(route, action.fromIndex, action.toIndex, mode);
     default: return route;
   }
-}
-
-export function projectIntel(mission: MissionSession, quality: (radar: RadarState) => number): MissionSession["radarIntel"] {
-  return mission.radarIntel.map((report, index) => {
-    const radar = mission.radars[index]?.id === report.radarId
-      ? mission.radars[index] : mission.radars.find(({ id }) => id === report.radarId);
-    if (!radar) return report;
-    const score = Math.min(100, Math.max(40, quality(radar)));
-    if (score === 40) return report;
-    const progress = (score - 40) / 60;
-    const estimate = report.estimatedPosition;
-    if (!estimate && score < 100) return report;
-    return {
-      ...report,
-      level: score === 100 ? "CONFIRMED" : report.level,
-      estimatedPosition: estimate ? {
-        x: estimate.x + (radar.position.x - estimate.x) * progress,
-        y: estimate.y + (radar.position.y - estimate.y) * progress,
-      } : radar.position,
-      positionErrorRadius: report.positionErrorRadius * (1 - progress),
-      estimatedRange: score === 100 ? radar.range : report.estimatedRange,
-    };
-  });
 }
 
 /** 飞机按自己的航线飞行和承受告警，天气、雷达扫描及敌方态势整拍只更新一次。 */

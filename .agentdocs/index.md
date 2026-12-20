@@ -2,6 +2,8 @@
 
 ## 当前需求
 
+公共任务网络与机群管理。涉及任务分类、情报权限、基地保障及旧存档时阅读[需求入口](./workflow/REQ-20261218191350-campaign-network/README.md)、[陆战队任务统一与公共机群](./workflow/REQ-20261218191350-campaign-network/20261218203020-陆战队任务统一与公共机群.md)、[共享任务分类与情报权限](./workflow/REQ-20261218191350-campaign-network/20261218200054-共享任务分类与情报权限.md)与[公共任务影响和基地保障](./workflow/REQ-20261218191350-campaign-network/20261218194231-公共任务影响与独立保障.md)。
+
 六军种与装备系列迁移，含四级目录、F-35B 陆战队归属、旧入口与存档兼容。[实施与验证](./workflow/REQ-20261217105630-usmc-scope/20261217171001-军种与装备系列迁移.md) · [系列与仓库更名](./workflow/REQ-20261217105630-usmc-scope/20261218190202-系列与仓库更名.md) · [需求入口](./workflow/REQ-20261217105630-usmc-scope/README.md)
 
 `workflow/REQ-20261204180049-usaf-monorepo/README.md` - 美国空军战术指挥系统探索版。涵盖 npm Workspaces、系列入口与共用战场上的 F-35A、F-35B 可玩闭环。变更、验证和待验收项见需求入口。

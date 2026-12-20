@@ -1,4 +1,5 @@
 import type { MissionSession } from "../../domain/types";
+import type { MapOverlay } from "../mapOverlay";
 import type { MapElementSelection } from "../mapSelection";
 import { MapElementPanel } from "../MapElementPanel";
 import { TacticalMapStage } from "../TacticalMapStage";
@@ -8,13 +9,14 @@ import { useI18n } from "../../i18n/I18n";
 
 interface IntelligenceWorkspaceProps {
   mission: MissionSession;
+  overlay?: MapOverlay;
   showBelief: boolean;
   mapSelection: MapElementSelection | null;
   onMapSelectionChange: (selection: MapElementSelection | null) => void;
   onClose: () => void;
 }
 
-export function IntelligenceWorkspace({ mission, showBelief, mapSelection, onMapSelectionChange, onClose }: IntelligenceWorkspaceProps) {
+export function IntelligenceWorkspace({ mission, overlay, showBelief, mapSelection, onMapSelectionChange, onClose }: IntelligenceWorkspaceProps) {
   const { copy } = useI18n();
   return <TacticalWorkspace
     className="intelligence-workspace"
@@ -29,6 +31,7 @@ export function IntelligenceWorkspace({ mission, showBelief, mapSelection, onMap
     </aside>}
     mapStage={<TacticalMapStage
       variant="INTELLIGENCE"
+      overlay={overlay}
       mission={mission}
       showBelief={showBelief}
       selectedIndex={null}
@@ -39,7 +42,7 @@ export function IntelligenceWorkspace({ mission, showBelief, mapSelection, onMap
       statusText={copy.intelligence.status}
     />}
     rightPanel={<aside className="telemetry-panel">
-      <MapElementPanel mission={mission} showBelief={showBelief} selection={mapSelection} onSelectionChange={onMapSelectionChange} defaultExpandedGroups />
+      <MapElementPanel mission={mission} overlay={overlay} showBelief={showBelief} selection={mapSelection} onSelectionChange={onMapSelectionChange} defaultExpandedGroups />
     </aside>}
   />;
 }

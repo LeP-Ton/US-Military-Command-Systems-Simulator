@@ -1,5 +1,7 @@
-import type { CampaignEdge, CampaignNode, CampaignState, MissionNodeType } from "../domain/types";
-import { campaignBalance, getMissionEffectDescription } from "../domain/campaignBalance";
+import { buildNetwork } from "../domain/campaignNetwork";
+import type { CampaignNode, CampaignState, MissionNodeType } from "../domain/types";
+import { campaignBalance } from "../domain/campaignBalance";
+import { initialMissionEffect } from "../domain/missionCatalog";
 import { generateMissionContent } from "./missionGenerator";
 
 const stageTypes: readonly (readonly MissionNodeType[])[] = [
@@ -9,48 +11,36 @@ const stageTypes: readonly (readonly MissionNodeType[])[] = [
   ["FINAL_STRIKE"],
 ];
 
+export function missionPreview(seed: string) {
+  const generated = generateMissionContent(seed);
+  return {
+    radarDensity: generated.radars.length,
+    weather: generated.weather.map((cell) => cell.kind).join(" + "),
+  };
+}
+
 export function generateCampaign(seed: string): CampaignState {
-  const nodes: CampaignNode[] = [];
+  const stages = stageTypes.map((types, layer) => types.map((_, index) => `C${layer}-${index}`));
+  const network = buildNetwork(stages);
   let intelOrdinal = 0;
-  stageTypes.forEach((types, layer) => {
-    types.forEach((type, index) => {
-      const count = types.length;
-      const id = `C${layer}-${index}`;
-      const missionSeed = `${seed}:${id}`;
-      const generated = generateMissionContent(missionSeed);
-      if (type === "INTEL") {
-        intelOrdinal += 1;
-        if (intelOrdinal > campaignBalance.maxIntelMissions) {
-          throw new Error(`任务网络最多允许 ${campaignBalance.maxIntelMissions} 个 INTEL 节点`);
-        }
+  const nodes = network.nodes.map(({ id, layer, index, position, status }): CampaignNode => {
+    const type = stageTypes[layer][index];
+    const missionSeed = `${seed}:${id}`;
+    if (type === "INTEL") {
+      intelOrdinal += 1;
+      if (intelOrdinal > campaignBalance.maxIntelMissions) {
+        throw new Error(`任务网络最多允许 ${campaignBalance.maxIntelMissions} 个 INTEL 节点`);
       }
-      nodes.push({
-        id,
-        type,
-        status: layer === 0 ? "AVAILABLE" : "LOCKED",
-        layer,
-        position: { x: 120 + layer * 250, y: count === 1 ? 300 : 190 + index * 220 },
-        missionSeed,
-        preview: {
-          radarDensity: generated.radars.length,
-          weather: generated.weather
-            .map((cell) => cell.kind)
-            .join(" + "),
-          // 第二个 INTEL 节点生成时前序选择尚未确定，因此静态元数据明确记录其授权条件。
-          effect: getMissionEffectDescription(
-            type,
-            type === "INTEL" ? 1 : undefined,
-            type === "INTEL" && intelOrdinal === 2 ? "CONDITIONAL" : "STANDARD",
-          ),
-        },
-      });
-    });
+    }
+    return {
+      id, type, status, layer, position,
+      missionSeed,
+      preview: {
+        ...missionPreview(missionSeed),
+        effect: initialMissionEffect(type, intelOrdinal),
+      },
+    };
   });
-  const edges: CampaignEdge[] = [];
-  for (let layer = 0; layer < stageTypes.length - 1; layer += 1) {
-    const current = nodes.filter((node) => node.layer === layer);
-    const next = nodes.filter((node) => node.layer === layer + 1);
-    current.forEach((from) => next.forEach((to) => edges.push({ from: from.id, to: to.id })));
-  }
+  const { edges } = network;
   return { seed: `${seed}-CAMPAIGN`, nodes, edges };
 }

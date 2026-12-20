@@ -1,3 +1,4 @@
+import { IntelligenceWorkspace } from "./workspaces/IntelligenceWorkspace";
 import { useState, type ReactNode } from "react";
 import { useGameAudio } from "../audio/useGameAudio";
 import type { MissionSession, Vector2 } from "../domain/types";
@@ -19,6 +20,7 @@ export interface FleetTacticalView {
   canUseAiDebug?: boolean;
   toggleBelief?: () => void;
   readOnly?: boolean;
+  onClosePreview?: () => void;
   selectAircraft: (id: string) => void;
 }
 
@@ -58,6 +60,10 @@ export function FleetTerminal({ chapter, subtitle, seed, onReset, running, speed
 function FleetWorkspace({ view }: { view: FleetTacticalView }) {
   const [selectedIndex, onSelect] = useState<number | null>(null);
   const [mapSelection, setMapSelection] = useState<MapElementSelection | null>(null);
+  if (view.onClosePreview) return <IntelligenceWorkspace
+    mission={view.mission} overlay={view.overlay} showBelief={Boolean(view.showBelief)}
+    mapSelection={mapSelection} onMapSelectionChange={setMapSelection} onClose={view.onClosePreview}
+  />;
   const dispatch = (action: GameAction) => {
     if (view.readOnly && action.type !== "RETURN_CAMPAIGN") return;
     view.dispatch(action);

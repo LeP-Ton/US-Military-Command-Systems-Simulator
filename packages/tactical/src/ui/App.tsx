@@ -3,7 +3,7 @@ import { useGameController } from "../game/useGameController";
 import { CampaignMap } from "./CampaignMap";
 import { useGameAudio } from "../audio/useGameAudio";
 import f117SideSilhouette from "../assets/f117-side-silhouette.png";
-import { getIntelAccessTier } from "../domain/intelAccess";
+import { getIntelAccessTier, hasTotalIntel } from "../domain/intelAccess";
 import type { MissionDebrief } from "../domain/types";
 import type { MapElementSelection } from "./mapSelection";
 import { DebriefWorkspace } from "./workspaces/DebriefWorkspace";
@@ -60,7 +60,7 @@ export function App() {
   const { volume, setVolume } = useGameAudio(mission);
   const intelAccessTier = getIntelAccessTier(state.campaign);
   const debugOverride = new URLSearchParams(window.location.search).get("ai-debug") === "1";
-  const canUseAiDebug = debugOverride || intelAccessTier >= 2;
+  const canUseAiDebug = debugOverride || hasTotalIntel(intelAccessTier);
   const currentNodeId = state.campaign.currentNodeId;
   const currentDebrief = currentNodeId ? state.missionDebriefs[currentNodeId] : undefined;
   const startTutorial = useCallback(() => {
@@ -75,7 +75,7 @@ export function App() {
 
   useEffect(() => {
     // 每次进入新的规划态（包括同节点重试）按权限恢复默认视图；任务内手动关闭后不再被 Tick 重置。
-    if (mission?.status === "PLANNING") setShowBelief(intelAccessTier >= 2);
+    if (mission?.status === "PLANNING") setShowBelief(hasTotalIntel(intelAccessTier));
   }, [mission?.id, mission?.status, intelAccessTier]);
   useEffect(() => { if (mission?.status === "RUNNING") setCampaignView(false); }, [mission?.status]);
   useEffect(() => {
@@ -121,7 +121,7 @@ export function App() {
     {activeDebrief
       ? <DebriefWorkspace debrief={activeDebrief} mapSelection={mapSelection} onMapSelectionChange={setMapSelection} onClose={closeDebrief} />
       : intelligencePreview
-        ? <IntelligenceWorkspace mission={intelligencePreview} showBelief={intelAccessTier >= 2} mapSelection={mapSelection} onMapSelectionChange={setMapSelection} onClose={() => { setIntelligencePreview(undefined); setCampaignView(true); }} />
+        ? <IntelligenceWorkspace mission={intelligencePreview} showBelief={hasTotalIntel(intelAccessTier)} mapSelection={mapSelection} onMapSelectionChange={setMapSelection} onClose={() => { setIntelligencePreview(undefined); setCampaignView(true); }} />
         : campaignView
           ? <CampaignMap state={state} dispatch={dispatch} onLaunch={() => setCampaignView(false)} onPreview={(preview) => { setIntelligencePreview(preview); setCampaignView(false); }} onDebrief={(debrief) => { setActiveDebrief(debrief); setCampaignView(false); }} />
           : <MissionWorkspace

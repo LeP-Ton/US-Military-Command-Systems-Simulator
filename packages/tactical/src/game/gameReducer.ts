@@ -1,13 +1,11 @@
+import { applyCampaignEffects, applyMissionEffect } from "../domain/campaignEffects";
+import { applyProgress, playable, progressFromNodes, recordOutcome } from "../domain/campaignNetwork";
 import { gameConfig } from "../config/gameConfig";
 import { advanceBattlefield, advanceFlight } from "../domain/battlefield";
 import { createGameEvent, createMission, createRun } from "../domain/factories";
 import { canAttackTarget, isInsideExtraction } from "../domain/missionRules";
-import { generateRadarIntel } from "../domain/intelSystem";
 import { getIntelAccessTier } from "../domain/intelAccess";
-import { applyFinalStrikeDefense } from "../domain/finalStrike";
 import { advanceEngagement } from "../domain/engagementSystem";
-import { ensureTargetFireControlCoverage } from "../domain/targetDefense";
-import { campaignBalance } from "../domain/campaignBalance";
 import {
   addWaypoint,
   moveWaypoint,
@@ -45,38 +43,13 @@ function getEditMode(state: RunState): "PLANNING" | "RUNNING" | undefined {
  * 节点选择与任务重置必须共用这条路径，避免遗漏情报与任务成果带来的防空削弱。
  */
 export function prepareCampaignMission(state: RunState, node: CampaignNode): MissionSession {
-  const selectedMission = createMission(node.missionSeed);
-  const adjustedRadars = selectedMission.radars.map((radar) => ({
-    ...radar,
-    range: radar.range * state.enemyState.radarCoverageModifier,
-  }));
-  const adjustedMission = {
-    ...selectedMission,
-    radars: adjustedRadars,
-  };
-  const finalMission = node.type === "FINAL_STRIKE"
-    ? applyFinalStrikeDefense(adjustedMission, {
-      completedNodeTypes: state.campaign.nodes
-        .filter((candidate) => candidate.status === "COMPLETED")
-        .map((candidate) => candidate.type),
-    })
-    : adjustedMission;
-  const radars = ensureTargetFireControlCoverage(finalMission.radars, finalMission.target);
-
-  const generatedIntel = generateRadarIntel(selectedMission.seed, radars);
-  const radarIntel = getIntelAccessTier(state.campaign) >= 1
-    ? radars.map((radar) => {
-      const previous = generatedIntel.find((report) => report.radarId === radar.id);
-      return { radarId: radar.id, radarType: radar.type, level: "CONFIRMED" as const, estimatedPosition: { ...radar.position }, positionErrorRadius: 0, estimatedRange: previous?.estimatedRange };
-    })
-    : generatedIntel;
-  return {
-    ...finalMission,
-    radars,
-    radarIntel,
-    radarScanRateModifier: state.enemyState.radarScanRateModifier,
-    commanderCoordinationModifier: state.enemyState.commanderCoordinationModifier,
-  };
+  return applyCampaignEffects(createMission(node.missionSeed), state.enemyState, {
+    protectTarget: true,
+    intelTier: getIntelAccessTier(state.campaign),
+    finalDefense: node.type === "FINAL_STRIKE" ? state.campaign.nodes
+      .filter((candidate) => candidate.status === "COMPLETED")
+      .map((candidate) => candidate.type) : undefined,
+  });
 }
 
 export function gameReducer(state: RunState, action: GameAction): RunState {
@@ -89,7 +62,7 @@ export function gameReducer(state: RunState, action: GameAction): RunState {
     case "SELECT_CAMPAIGN_NODE": {
       const node = state.campaign.nodes.find((candidate) => candidate.id === action.nodeId);
       const retryFailedNode = node?.status === "FAILED";
-      if (!node || (node.status !== "AVAILABLE" && !retryFailedNode)) return state;
+      if (!node || !playable(node)) return state;
       return {
         ...state,
         // 任意 AVAILABLE 节点都代表 Campaign 仍可继续，选择时清理旧版残留的 DEFEAT。
@@ -111,21 +84,8 @@ export function gameReducer(state: RunState, action: GameAction): RunState {
       const currentNode = state.campaign.nodes.find((node) => node.id === state.campaign.currentNodeId);
       if (!currentNode) return state;
       const succeeded = mission.status === "SUCCESS";
-      const nextLayer = currentNode.layer + 1;
-      const nodes = state.campaign.nodes.map((node) => {
-        if (succeeded) {
-          if (node.id === currentNode.id) return { ...node, status: "COMPLETED" as const };
-          if (node.layer === currentNode.layer && node.status === "AVAILABLE") {
-            return { ...node, status: "EXPIRED" as const };
-          }
-          if (node.layer === nextLayer && node.status === "LOCKED") {
-            return { ...node, status: "AVAILABLE" as const };
-          }
-        }
-        if (node.id === currentNode.id) return { ...node, status: "FAILED" as const };
-        // 所有失败都不推进 Campaign：失败节点可重试，同层备选保持 AVAILABLE，下一层保持锁定。
-        return node;
-      });
+      const progress = recordOutcome(progressFromNodes(state.campaign.nodes), currentNode.id, succeeded);
+      const nodes = applyProgress(state.campaign.nodes, progress);
       // 除 Final Strike 成功外，结算后 Run 均保持 ACTIVE，失败任务可继续重试。
       const runStatus = succeeded
         ? currentNode.type === "FINAL_STRIKE" ? "VICTORY" as const : "ACTIVE" as const
@@ -134,27 +94,7 @@ export function gameReducer(state: RunState, action: GameAction): RunState {
         ...state,
         status: runStatus,
         campaign: { ...state.campaign, nodes, currentNodeId: succeeded ? undefined : currentNode.id },
-        enemyState: {
-          ...state.enemyState,
-          radarCoverageModifier: succeeded && currentNode.type === "SEAD"
-            ? Math.max(
-              campaignBalance.radarCoverageFloor,
-              state.enemyState.radarCoverageModifier * campaignBalance.seadRadarCoverageMultiplier,
-            )
-            : state.enemyState.radarCoverageModifier,
-          radarScanRateModifier: succeeded && currentNode.type === "STRIKE"
-            ? Math.max(
-              campaignBalance.radarScanRateFloor,
-              state.enemyState.radarScanRateModifier * campaignBalance.strikeRadarScanRateMultiplier,
-            )
-            : state.enemyState.radarScanRateModifier,
-          commanderCoordinationModifier: succeeded && currentNode.type === "COMMAND_STRIKE"
-            ? Math.max(
-              campaignBalance.commanderCoordinationFloor,
-              state.enemyState.commanderCoordinationModifier * campaignBalance.commandCoordinationMultiplier,
-            )
-            : state.enemyState.commanderCoordinationModifier,
-        },
+        enemyState: succeeded ? applyMissionEffect(state.enemyState, currentNode.type) : state.enemyState,
       };
     }
     case "ADD_WAYPOINT": {

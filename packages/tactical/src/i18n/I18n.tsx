@@ -1,3 +1,4 @@
+import { missionCatalog } from "../domain/missionCatalog";
 import {
   createContext,
   useContext,
@@ -68,17 +69,7 @@ export const localeCatalogs = {
       networkTerminated: "任务网络终止 // 飞机损失",
       previewMission: "预览任务",
       planMission: "规划任务",
-      effect: {
-        INTEL_GENERIC: "根据当前情报权限补齐雷达识别或授权完整敌方态势",
-        INTEL_1: "一级情报核实：补齐后续任务全部雷达，并精确核实坐标与型号",
-        INTEL_2: "二级情报授权：开放全域情报，显示真实雷达覆盖与完整敌方态势",
-        INTEL_2_CONDITIONAL: "二级情报候选：完成前序情报行动后授权全域情报；若前序缺失则降为一级情报核实",
-        INTEL_2_RECOVERY: "一级情报补录：核实全部雷达坐标与型号；本次任务网络无法再授权全域情报",
-        STRIKE: "打击敌雷达保障节点，降低后续雷达扫描速率",
-        SEAD: "压制敌防空节点，缩小后续雷达覆盖范围",
-        COMMAND_STRIKE: "打击敌指挥链，削弱后续协同搜索与联合跟踪能力",
-        FINAL_STRIKE: "对最终目标实施纵深精确打击",
-      },
+      effect: missionCatalog.zh.effect,
     },
     control: {
       kicker: "任务控制",
@@ -273,13 +264,7 @@ export const localeCatalogs = {
       commandTarget: "指挥目标",
     },
     enums: {
-      missionType: {
-        INTEL: "情报行动",
-        STRIKE: "打击",
-        SEAD: "防空压制",
-        COMMAND_STRIKE: "指挥打击",
-        FINAL_STRIKE: "最终打击",
-      },
+      missionType: missionCatalog.zh.missionType,
       campaignStatus: {
         AVAILABLE: "可执行",
         LOCKED: "未解锁",
@@ -382,17 +367,7 @@ export const localeCatalogs = {
       networkTerminated: "MISSION NETWORK TERMINATED // AIRCRAFT LOST",
       previewMission: "PREVIEW MISSION",
       planMission: "PLAN MISSION",
-      effect: {
-        INTEL_GENERIC: "Complete radar identification or authorize full enemy-system access at the current intelligence tier",
-        INTEL_1: "PRIMARY INTEL: Reveal every radar in subsequent missions and verify its coordinates and type",
-        INTEL_2: "SECONDARY INTEL: Authorize TOTAL INTEL with true radar coverage and complete enemy-system state",
-        INTEL_2_CONDITIONAL: "SECONDARY INTEL CANDIDATE: Complete the prior INTEL mission to authorize TOTAL INTEL; otherwise this mission falls back to primary identification",
-        INTEL_2_RECOVERY: "PRIMARY INTEL RECOVERY: Verify all radar coordinates and types; TOTAL INTEL can no longer be authorized in this mission network",
-        STRIKE: "Strike radar-support infrastructure to reduce subsequent radar scan rate",
-        SEAD: "Suppress air-defense nodes to reduce subsequent radar coverage",
-        COMMAND_STRIKE: "Disrupt the command chain to weaken coordinated search and joint tracking",
-        FINAL_STRIKE: "Conduct a deep precision strike against the final objective",
-      },
+      effect: missionCatalog.en.effect,
     },
     control: {
       kicker: "MISSION CONTROL",
@@ -587,13 +562,7 @@ export const localeCatalogs = {
       commandTarget: "CMD",
     },
     enums: {
-      missionType: {
-        INTEL: "INTEL",
-        STRIKE: "STRIKE",
-        SEAD: "SEAD",
-        COMMAND_STRIKE: "COMMAND STRIKE",
-        FINAL_STRIKE: "FINAL STRIKE",
-      },
+      missionType: missionCatalog.en.missionType,
       campaignStatus: {
         AVAILABLE: "AVAILABLE",
         LOCKED: "LOCKED",

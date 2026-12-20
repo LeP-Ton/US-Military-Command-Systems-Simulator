@@ -264,6 +264,15 @@ describe("gameReducer", () => {
     expect(state.campaign.nodes.find((node) => node.id === "C0-0")?.status).toBe("AVAILABLE");
   });
 
+  it("失败后改选同层任务成功，原失败节点过期且不可再领取奖励", () => {
+    let state = createRun("SWITCH");
+    state = gameReducer({ ...state, currentMission: { ...state.currentMission!, status: "FAILED" } }, { type: "RETURN_CAMPAIGN" });
+    state = gameReducer(state, { type: "SELECT_CAMPAIGN_NODE", nodeId: "C0-1" });
+    state = gameReducer({ ...state, currentMission: { ...state.currentMission!, status: "SUCCESS" } }, { type: "RETURN_CAMPAIGN" });
+    expect(state.campaign.nodes[0].status).toBe("EXPIRED");
+    expect(gameReducer(state, { type: "SELECT_CAMPAIGN_NODE", nodeId: "C0-0" })).toBe(state);
+  });
+
   it("SEAD 成功会永久降低后续任务雷达覆盖", () => {
     let state = createRun("SEAD-EFFECT");
     state = {

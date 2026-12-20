@@ -1,13 +1,17 @@
+import { advanceFleet, depart, fleetMissionSucceeded, fleetNetwork, fleetTargets, readyFrame, recallFleet, type FleetFrame, scheduleService } from "@usaf/fleet";
 import type { Caption } from "@usaf/sim-core";
 import {
-  createFleetBattlefield, createFlightPlan, createSortie, editFlightPlan, gameConfig, legacyPosition, sectorPoint, stepFleet, updateRecovery,
+  applyCampaignEffects, campaignEffects, createFleetBattlefield, createFlightPlan, createSortie, editFlightPlan,
+  getIntelAccessTier, hasTotalIntel, radarReportsForTier, legacyPosition, playable, recordOutcome, restoreProgress, sectorPoint, updateRecovery,
 } from "@usaf/tactical";
-import type { AircraftState, GameAction, MissionSession, RouteState, Sortie, Vector2 } from "@usaf/tactical";
+import type { MissionNodeType, NetworkProgress, Stages, GameAction, MissionSession, RouteState, Sortie, Vector2 } from "@usaf/tactical";
 
 export const home = sectorPoint(15, 73);
 export const frameIds = ["A-01", "A-02", "A-03", "A-04"] as const;
 export type FrameId = typeof frameIds[number];
-const serviceTime = 20;
+
+export const serviceTime = 20;
+export const serviceBays = 1;
 
 interface Objective {
   id: string;
@@ -16,13 +20,26 @@ interface Objective {
   integrity: number;
 }
 
-export type MissionId = "survey" | "fusion" | "service" | "final";
+// 任务编号还用于地图种子和历史航线。保留它们，任务语义只由 type 定义。
+const previousStages = [
+  ["survey", "turnaround"],
+  ["fusion", "hangar"],
+  ["service", "crew", "relay"],
+  ["payload", "screen"],
+  ["final"],
+] as const satisfies Stages<string>;
+const stages = [
+  ["survey", "turnaround"],
+  ["service", "relay"],
+  ["fusion", "crew", "hangar"],
+  ["payload", "screen"],
+  ["final"],
+] as const satisfies Stages<string>;
+export type MissionId = typeof stages[number][number];
 
 export interface Mission {
   id: MissionId;
-  title: Caption;
-  brief: Caption;
-  reward: Caption;
+  type: MissionNodeType;
   objectives: readonly Objective[];
 }
 
@@ -31,40 +48,73 @@ const objective = (id: string, title: Caption, x: number, y: number, integrity: 
 
 export const missions: readonly Mission[] = [
   {
-    id: "survey",
-    title: ["信号调查", "Signal survey"],
-    brief: ["核实绿区的两处设施。首批报告可改善后续研判。", "Verify two facilities in Sector Green to improve subsequent reports."],
-    reward: ["情报准确度 +30%", "Intel quality +30%"],
+    id: "survey", type: "INTEL",
     objectives: [
       objective("S1", ["松林信号站", "Pine signal station"], 53, 32, 2),
       objective("S2", ["绿区中继", "Green relay"], 76, 64, 2),
     ],
   },
   {
-    id: "fusion",
-    title: ["全域核实", "Picture verification"],
-    brief: ["完善边区报告。已完成的信号调查提供前置研判。", "Complete the border picture using the initial survey."],
-    reward: ["情报准确度 +30%，达到 100% 时自动开启全景", "Intel quality +30%. At 100%, the full view opens automatically."],
+    id: "turnaround", type: "STRIKE",
+    objectives: [
+      objective("T1", ["北区维修站", "North maintenance site"], 48, 34, 2),
+      objective("T2", ["南区维修站", "South maintenance site"], 68, 69, 2),
+    ],
+  },
+  {
+    id: "fusion", type: "INTEL",
     objectives: [
       objective("V1", ["边区信号站", "Boundary signal station"], 58, 27, 2),
       objective("V2", ["北岸数据站", "North data site"], 82, 50, 2),
     ],
   },
   {
-    id: "service",
-    title: ["整备支援", "Service support"],
-    brief: ["完成保障区行动，为主基地腾出额外整备席位。", "Complete the support operation to expand service capacity at home."],
-    reward: ["主基地整备席位 +1", "Home service bay +1"],
+    id: "hangar", type: "SEAD",
     objectives: [
-      objective("L1", ["北区保障点", "North support site"], 46, 42, 2),
-      objective("L2", ["东区保障点", "East support site"], 71, 68, 2),
+      objective("H1", ["沿岸设施", "Coastal site"], 64, 43, 3),
+      objective("H2", ["南岸设施", "South coast site"], 79, 72, 1),
+    ],
+  },
+  {
+    id: "service", type: "SEAD",
+    objectives: [
+      objective("L1", ["北区防空站", "North defense site"], 46, 42, 2),
+      objective("L2", ["东区防空站", "East defense site"], 71, 68, 2),
+    ],
+  },
+  {
+    id: "crew", type: "STRIKE",
+    objectives: [
+      objective("C1", ["河谷站", "Valley site"], 32, 47, 1),
+      objective("C2", ["山脊站", "Ridge site"], 52, 61, 2),
+      objective("C3", ["港区站", "Port site"], 65, 76, 2),
+    ],
+  },
+  {
+    id: "relay", type: "COMMAND_STRIKE",
+    objectives: [
+      objective("D1", ["高地中继", "Hill relay"], 56, 26, 3),
+      objective("D2", ["河口中继", "Estuary relay"], 75, 68, 2),
+    ],
+  },
+  {
+    id: "payload", type: "COMMAND_STRIKE",
+    objectives: [
+      objective("P1", ["北区指挥站", "North command post"], 46, 29, 2),
+      objective("P2", ["东区指挥站", "East command post"], 83, 52, 2),
+      objective("P3", ["南区指挥站", "South command post"], 58, 77, 2),
+    ],
+  },
+  {
+    id: "screen", type: "STRIKE",
+    objectives: [
+      objective("J1", ["外围站", "Outer station"], 48, 41, 3),
+      objective("J2", ["东岸站", "East bank station"], 64, 72, 3),
     ],
   },
   {
     id: "final",
-    title: ["终局行动", "Final operation"],
-    brief: ["分配多个目标并轮换出动，最后回收所有幸存升空飞机。", "Assign multiple objectives, rotate sorties, and recover every surviving aircraft."],
-    reward: ["完成本次行动序列", "Complete the campaign"],
+    type: "FINAL_STRIKE",
     objectives: [
       objective("F1", ["北区核心", "North complex"], 57, 25, 3),
       objective("F2", ["东部节点", "East node"], 81, 42, 2),
@@ -73,24 +123,15 @@ export const missions: readonly Mission[] = [
   },
 ];
 
-type Phase = "ready" | "outbound" | "returning" | "waiting" | "servicing" | "lost";
 export interface Order {
   target: string;
   repeat: boolean;
 }
 
-export interface Frame {
-  id: FrameId;
-  phase: Phase;
+export interface Frame extends FleetFrame<Sortie, FrameId> {
   order: Order;
-  flight?: Sortie;
-  parked?: AircraftState;
-  lastRoute?: RouteState;
   plan?: { objectiveId: string; route: RouteState };
   target?: string;
-  remaining: number;
-  queuedAt: number;
-  sorties: number;
 }
 
 export interface Operation {
@@ -104,18 +145,20 @@ export interface Operation {
   log: Caption[];
 }
 
-export interface State {
-  completed: MissionId[];
-  quality: number;
+export interface State extends NetworkProgress<MissionId> {
   fullView: boolean;
-  bays: number;
+  effectVersion: 1;
   seed: string;
   operation: Operation | null;
   result: { mission: MissionId; success: boolean; recoveries: number; losses: number; snapshot?: Operation; dismissed?: boolean } | null;
 }
 
 export function freshCampaign(seed = "LIGHTNING"): State {
-  return { completed: [], quality: 40, fullView: false, bays: 1, seed, operation: null, result: null };
+  return { completed: [], failed: [], fullView: false, effectVersion: 1, seed, operation: null, result: null };
+}
+
+export function networkFor(state: State) {
+  return fleetNetwork(stages, state, "A", (id) => missionFor(id).type);
 }
 
 export function missionFor(id: MissionId): Mission {
@@ -123,40 +166,48 @@ export function missionFor(id: MissionId): Mission {
 }
 
 export function available(state: State, id: MissionId): boolean {
-  if (state.completed.includes("final") || state.completed.includes(id)) return false;
-  if (id === "fusion") return state.completed.includes("survey");
-  if (id === "final") return state.completed.length > 0;
-  return true;
+  return !state.operation && playable(networkFor(state).nodes.find((node) => node.id === id));
 }
 
-function battlefieldFor(seed: string, id: MissionId) {
-  const field = createFleetBattlefield([seed, "A", id].join(":"));
-  return id === "survey" ? { ...field, radarScanRateModifier: 0.55 } : field;
+export function enemyFor(state: State) {
+  return campaignEffects(state.completed.map((id) => missionFor(id).type));
+}
+
+export function missionSeed(seed: string, id: MissionId) {
+  return [seed, "A", id].join(":");
+}
+
+function battlefieldFor(state: State, id: MissionId) {
+  const field = createFleetBattlefield(missionSeed(state.seed, id));
+  const baseline = id === "survey" ? { ...field, radarScanRateModifier: 0.55 } : field;
+  return applyCampaignEffects(baseline, enemyFor(state), { intelTier: getIntelAccessTier(networkFor(state)) });
+}
+
+// 与出动规划共用战场生成逻辑。只读预览不进入战役状态，不能通过它出动。
+export function previewOperation(state: State, id: MissionId, assigned: readonly FrameId[] = []): Operation {
+  const mission = missionFor(id);
+  return {
+    mission: id,
+    status: "planning",
+    battlefield: battlefieldFor(state, id),
+    tick: 0,
+    frames: frameIds.map((frameId): Frame => ({
+      ...readyFrame(frameId),
+      order: { target: "", repeat: assigned.includes(frameId) },
+    })),
+    integrity: Object.fromEntries(mission.objectives.map((spec) => [spec.id, spec.integrity])),
+    recoveries: 0,
+    log: [],
+  };
 }
 
 export function prepare(state: State, id: MissionId, assigned: readonly FrameId[] = ["A-01", "A-02"]): State {
   if (state.operation || !available(state, id)) return state;
-  const mission = missionFor(id);
   return {
     ...state,
     result: null,
-    operation: {
-      mission: id,
-      status: "planning",
-      battlefield: battlefieldFor(state.seed, id),
-      tick: 0,
-      frames: frameIds.map((frameId): Frame => ({
-        id: frameId,
-        phase: "ready",
-        order: { target: "", repeat: assigned.includes(frameId) },
-        sorties: 0,
-        remaining: 0,
-        queuedAt: 0,
-      })),
-      integrity: Object.fromEntries(mission.objectives.map((spec) => [spec.id, spec.integrity])),
-      recoveries: 0,
-      log: [],
-    },
+    fullView: hasTotalIntel(getIntelAccessTier(networkFor(state))),
+    operation: previewOperation(state, id, assigned),
   };
 }
 
@@ -179,9 +230,7 @@ export function updateOrder(state: State, id: FrameId, changes: Partial<Order>):
 }
 
 export function objectiveView(op: Operation) {
-  return missionFor(op.mission).objectives.map((spec) => ({
-    ...spec, position: spec.point, attackRadius: gameConfig.mission.attackRadius, destroyed: op.integrity[spec.id] <= 0,
-  }));
+  return fleetTargets(missionFor(op.mission).objectives, (spec) => op.integrity[spec.id]);
 }
 
 export function planFor(op: Operation, frame: Frame, objective = selectedObjective(op, frame)) {
@@ -217,9 +266,9 @@ export function recall(state: State): State {
   const next: Operation = {
     ...op,
     status: "recalling",
-    frames: op.frames.map((frame) => frame.phase === "outbound" && frame.flight
-      ? { ...frame, phase: "returning", flight: updateRecovery(frame.flight, home, true), target: undefined }
-      : frame),
+    frames: recallFleet(op.frames, (frame, flight) => ({
+      ...frame, flight: updateRecovery(flight, home, true), target: undefined,
+    })),
   };
   log(next, ["取消后续出动，回收在空机群", "Further sorties cancelled. Recovering airborne aircraft."]);
   return { ...state, operation: next };
@@ -250,27 +299,17 @@ function launch(op: Operation, frame: Frame): Frame {
   const target = selectedObjective(op, frame);
   if (!target) return frame;
   log(op, [frame.id + " 已离场 → " + target.id, frame.id + " airborne → " + target.id]);
-  return {
-    ...frame,
-    phase: "outbound",
-    parked: undefined,
-    target: target.id,
-    flight: createSortie(planFor(op, frame, target)),
-    sorties: frame.sorties + 1,
-  };
+  return { ...depart(frame, createSortie(planFor(op, frame, target))), target: target.id };
 }
 
 function finish(state: State, op: Operation): State {
-  const success = clearObjectives(op) && op.recoveries > 0 && op.frames.some((frame) => frame.phase !== "lost");
-  const intelligence = success && (op.mission === "survey" || op.mission === "fusion") ? 30 : 0;
-  const quality = Math.min(100, state.quality + intelligence);
+  const success = fleetMissionSucceeded(op.frames, clearObjectives(op), op.recoveries);
+  const next = { ...state, ...recordOutcome(state, op.mission, success) };
+  const unlocked = success && missionFor(op.mission).type === "INTEL" && hasTotalIntel(getIntelAccessTier(networkFor(next)));
   return {
-    ...state,
+    ...next,
     operation: null,
-    completed: success ? [...state.completed, op.mission] : state.completed,
-    quality,
-    fullView: state.fullView || (state.quality < 100 && quality === 100),
-    bays: state.bays + (success && op.mission === "service" ? 1 : 0),
+    fullView: state.fullView || unlocked,
     result: {
       mission: op.mission,
       success,
@@ -284,42 +323,24 @@ function finish(state: State, op: Operation): State {
 export function tick(state: State, dt = 0.05): State {
   const current = state.operation;
   if (!current || current.status === "planning") return state;
-  const op: Operation = { ...current, tick: current.tick + dt, integrity: { ...current.integrity } };
-  const targets = objectiveView(op);
-  const battle = stepFleet(current.battlefield, current.frames.flatMap((frame) => {
-    if (!frame.flight) return [];
-    return [{
-      id: frame.id,
-      sortie: frame.flight,
-      target: targets.find((target) => target.id === frame.target),
-    }];
-  }), dt);
-  op.battlefield = battle.field;
-  op.frames = current.frames.map((frame): Frame => {
-    if (frame.phase === "servicing") {
-      return { ...frame, phase: frame.remaining <= dt ? "ready" : "servicing", remaining: Math.max(0, frame.remaining - dt), parked: frame.remaining <= dt ? undefined : frame.parked };
-    }
-    const update = battle.sorties.find((item) => item.id === frame.id);
-    if (!update) return frame;
-    if (update.hit && frame.target && op.integrity[frame.target] > 0) {
-      op.integrity[frame.target] -= 1;
-      log(op, [frame.target + " 剩余耐久 " + op.integrity[frame.target], frame.target + " integrity " + op.integrity[frame.target]]);
-    }
-    if (update.lost) {
-      log(op, [frame.id + " 损失", frame.id + " lost"]);
-      return { ...frame, phase: "lost", flight: undefined, parked: update.sortie.aircraft, lastRoute: update.sortie.route, target: undefined };
-    }
-    if (update.recovered) {
-      op.recoveries += 1;
-      log(op, [frame.id + " 已返航，进入整备队列", frame.id + " recovered and queued for service"]);
-      const missed = frame.target && op.integrity[frame.target] > 0 && !update.sortie.fired;
-      return {
-        ...frame, phase: "waiting", flight: undefined, parked: update.sortie.aircraft, lastRoute: update.sortie.route, target: undefined, queuedAt: op.tick,
-        order: missed ? { ...frame.order, repeat: false } : frame.order,
-      };
-    }
-    return { ...frame, phase: update.sortie.fired ? "returning" : frame.phase, flight: update.sortie };
+  const tick = current.tick + dt;
+  const battle = advanceFleet({
+    field: current.battlefield, frames: current.frames, targets: objectiveView(current),
+    integrity: current.integrity, tick, dt,
+    assignment: (frame) => frame.flight && { sortie: frame.flight, objective: frame.target },
+    updateFlight: (frame, flight) => ({ ...frame, flight }),
+    land: (frame, landed, _sortie, missed) => ({
+      ...landed, target: undefined, order: missed ? { ...frame.order, repeat: false } : frame.order,
+    }),
   });
+  const op: Operation = {
+    ...current, tick, battlefield: battle.field, integrity: battle.integrity,
+    frames: battle.frames, recoveries: current.recoveries + battle.landings.length,
+  };
+  for (const entry of battle.log) log(op, entry);
+  for (const frame of battle.landings) {
+    log(op, [frame.id + " 已返航，进入整备队列", frame.id + " recovered and queued for service"]);
+  }
 
   if (op.frames.every((frame) => frame.phase === "lost")) return finish(state, op);
   const airborne = op.frames.some((frame) => frame.flight);
@@ -327,15 +348,9 @@ export function tick(state: State, dt = 0.05): State {
     return airborne ? { ...state, operation: op } : finish(state, op);
   }
 
-  const freeBays = state.bays - op.frames.filter((frame) => frame.phase === "servicing").length;
-  const queue = op.frames.filter((frame) => frame.phase === "waiting").sort((a, b) => a.queuedAt - b.queuedAt);
-  const admitted = new Set(queue.slice(0, Math.max(0, freeBays)).map((frame) => frame.id));
+  op.frames = scheduleService(op.frames, serviceBays, serviceTime).frames;
   for (const [index, frame] of op.frames.entries()) {
-    if (admitted.has(frame.id)) {
-      op.frames[index] = { ...frame, phase: "servicing", remaining: serviceTime };
-    } else if (frame.phase === "ready" && frame.order.repeat) {
-      op.frames[index] = launch(op, frame);
-    }
+    if (frame.phase === "ready" && frame.order.repeat) op.frames[index] = launch(op, frame);
   }
   return { ...state, operation: op };
 }
@@ -344,18 +359,35 @@ type LegacyFrame = Frame & { leg?: Parameters<typeof legacyPosition>[0] };
 
 export function restoreCampaign(value: unknown, version: number): State | undefined {
   if (!value || typeof value !== "object") return undefined;
-  const state = value as State;
-  if (!Array.isArray(state.completed) || typeof state.seed !== "string" || !Number.isFinite(state.quality) ||
-    !Number.isFinite(state.bays) || (state.operation && !Array.isArray(state.operation.frames))) return undefined;
+  // 旧存档的百分比不再决定权限，唯一依据是实际完成的情报节点。
+  const { quality: legacyQuality, ...saved } = value as State & { quality?: number };
+  if (!Array.isArray(saved.completed) || typeof saved.seed !== "string" ||
+    (saved.operation && !Array.isArray(saved.operation.frames))) return undefined;
+  // 已有分层存档沿用旧顺序，避免新第二、三层交换任务后跳关或截断在途任务。
+  const previous = !saved.effectVersion && (saved.completed.length || saved.failed?.length || saved.operation);
+  const progress = restoreProgress<MissionId>(previous ? previousStages : stages, saved, saved.operation?.mission);
+  const state: State = {
+    ...saved, ...progress, effectVersion: 1,
+    legacyStages: progress.legacyStages ?? (previous ? previousStages : undefined),
+  };
+  const tier = getIntelAccessTier(networkFor(state));
+  state.fullView = hasTotalIntel(tier) && (saved.fullView ?? true);
   const op = state.operation;
   if (!op) return { ...state, operation: null };
   if (!missions.some((mission) => mission.id === op.mission)) return undefined;
-  if (version === 2 && op.battlefield) return state;
+  if (version === 2 && op.battlefield) {
+    if (legacyQuality === undefined) return state;
+    // 仅迁移旧报告，保留在途飞机、航线、天气和敌方模拟状态。
+    const field = op.battlefield;
+    return { ...state, operation: { ...op, battlefield: {
+      ...field, radarIntel: radarReportsForTier(field.seed, field.radars, tier),
+    } } };
+  }
   if (version !== 1) return undefined;
   // 旧版只有航段进度，现役机从该位置接续原任务，之后由共享战场处理。
   return { ...state, operation: {
     ...op, tick: Math.max(0, op.tick) * 10,
-    battlefield: battlefieldFor(state.seed, op.mission),
+    battlefield: battlefieldFor(state, op.mission),
     frames: op.frames.map((frame: LegacyFrame) => {
       const { leg, ...rest } = frame;
       const origin = leg ? legacyPosition(leg) : home;

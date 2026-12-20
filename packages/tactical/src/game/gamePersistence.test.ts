@@ -38,6 +38,16 @@ describe("任务进度保存", () => {
     expect(restored?.currentMission?.route).toEqual(changed.currentMission.route);
   });
 
+  it("旧版同层已成功时，历史失败节点不会重新开放", () => {
+    const state = createRun("LEGACY-SIBLING");
+    state.campaign.nodes[0].status = "FAILED";
+    state.campaign.nodes[1].status = "COMPLETED";
+    state.campaign.currentNodeId = undefined;
+    saveRunProgress(state);
+    expect(loadRunProgress()?.campaign.nodes.slice(0, 4).map((node) => node.status))
+      .toEqual(["EXPIRED", "COMPLETED", "AVAILABLE", "AVAILABLE"]);
+  });
+
   it("刷新时运行中的任务保持执行状态", () => {
     const state = createRun("SAVE-RUNNING");
     saveRunProgress({

@@ -1,3 +1,4 @@
+import { initialEnemyState } from "./campaignEffects";
 import { gameConfig } from "../config/gameConfig";
 import { createBeliefMap } from "./beliefMap";
 import { generateMissionContent } from "../procedural/missionGenerator";
@@ -56,11 +57,7 @@ export function createRun(seed: string = gameConfig.initialSeed): RunState {
   return {
     seed,
     campaign: { ...campaign, currentNodeId: firstNode.id },
-    enemyState: {
-      radarCoverageModifier: 1,
-      radarScanRateModifier: 1,
-      commanderCoordinationModifier: 1,
-    },
+    enemyState: initialEnemyState(),
     missionDebriefs: {},
     currentMission: createMission(firstNode.missionSeed),
     status: "ACTIVE",

@@ -1,3 +1,5 @@
+import type { MissionNodeType } from "./missionCatalog";
+
 export interface Vector2 {
   x: number;
   y: number;
@@ -6,7 +8,7 @@ export interface Vector2 {
 export type RunStatus = "ACTIVE" | "VICTORY" | "DEFEAT";
 export type MissionStatus = "PLANNING" | "RUNNING" | "SUCCESS" | "FAILED";
 
-export type MissionNodeType = "INTEL" | "STRIKE" | "SEAD" | "COMMAND_STRIKE" | "FINAL_STRIKE";
+export type { MissionNodeType } from "./missionCatalog";
 export type CampaignNodeStatus = "AVAILABLE" | "LOCKED" | "COMPLETED" | "FAILED" | "EXPIRED";
 
 export interface CampaignNode {

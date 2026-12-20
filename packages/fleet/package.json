@@ -1,0 +1,22 @@
+{
+  "name": "@usaf/fleet",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@usaf/sim-core": "0.1.0",
+    "@usaf/tactical": "0.1.0"
+  },
+  "peerDependencies": {
+    "react": "^18.3.1"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.18",
+    "vitest": "^2.1.9"
+  }
+}

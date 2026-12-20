@@ -1,3 +1,10 @@
+export { missionEffectKey, missionTypes } from "./domain/missionCatalog";
+export { getIntelAccessTier, hasTotalIntel, radarReportsForTier, type IntelAccessTier } from "./domain/intelAccess";
+export { missionPreview } from "./procedural/campaignGenerator";
+export { IntelAccessIndicator, MissionBriefing } from "./ui/MissionBriefing";
+export * from "./domain/campaignEffects";
+export { EnemyEffects } from "./ui/EnemyEffects";
+export * from "./domain/campaignNetwork";
 export { gameConfig } from "./config/gameConfig";
 export type * from "./domain/types";
 export type { GameAction } from "./game/gameReducer";

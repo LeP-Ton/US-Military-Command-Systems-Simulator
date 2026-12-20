@@ -5,8 +5,12 @@
 - 系列门户为「美国军事系统模拟器」（U.S. Military Systems Simulator）。六个军种目录使用 usa、usn、usaf、usmc、ussf、uscg，联合指挥单列 joint。各目录的 catalog.js 登记应用，apps/catalog.js 统一生成入口和发布路径。
 - L4 联合指挥放在 `apps/joint/command/`，L3 军种指挥放在 `apps/<军种>/command/`。同一装备系列的 L2 部队指挥与 L1 平台操作分别放在 `apps/<军种>/<装备>/tactical-command/` 和同级的终端目录。独立游戏在叶子目录维护自己的 package.json。
 - 根目录为 npm Workspaces 仓库。系列入口在 `portal/`，静态构建将三个篇章汇入根目录的 `dist/`。开发入口为 `npm run dev`，可用 `npm run dev:f117`、`npm run dev:f35a`、`npm run dev:f35b` 独立运行篇章。
-- 三个篇章均为 L2。F-117、F-35A 属于美国空军，F-35B 属于美国海军陆战队。F-117 的游戏规则见下文。F-35A 管理机队、多轮出动与情报准确度。F-35B 管理基地、跨基地回收及当地保障。
-- `packages/sim-core/` 提供共享的确定性随机数。`packages/tactical/` 从 F-117 提供任务网络、战术界面、航点交互与敌方态势模拟。F-35 多机共用同一战场的天气和雷达，每架飞机分别维护航线、燃油和告警。各篇章的战役、奖励和存档独立。
+- 三个篇章均为 L2。F-117、F-35A 属于美国空军，F-35B 属于美国海军陆战队。F-117 的游戏规则见下文。F-35A 管理机队与自动多轮出动。F-35B 管理基地、跨基地回收及当地保障。
+- `packages/sim-core/` 提供共享的确定性随机数。`packages/tactical/` 从 F-117 提供任务网络、战术界面、航点交互与敌方态势模拟。F-35 多机共用同一战场的天气和雷达，每架飞机分别维护航线、燃油和告警。各篇章独立定义任务目标与存档。
+- 三个篇章共用 `packages/tactical/src/domain/missionCatalog.ts` 的五类任务与双语说明、`ui/MissionBriefing.tsx` 的任务预览及 `domain/intelAccess.ts` 的权限和雷达报告。权限由已完成的情报行动派生，视图开关不授予权限。F-35B 的基地行动不授予或消耗情报权限。
+- 三个篇章在 `packages/tactical/src/domain/campaignNetwork.ts` 共用分层任务网络。由阶段配置生成相邻连线和节点位置，由结算记录推导执行权限。成功关闭同层所有备选，失败允许重试或改选。战场影响由 `packages/tactical/src/domain/campaignEffects.ts` 共用，参数来自 `campaignBalance.ts`。仅对基础战场应用一次，恢复在途战场时不重复应用。
+- `packages/fleet/` 是两款 F-35 的机群管理包，依赖 `packages/tactical/` 的飞行与战场模拟。共用飞机状态、出动、召回、目标耐久、回收和整备排队。F-35A 负责自动再出动策略，F-35B 负责分布式调度。
+- F-35B 的 `src/baseSupport.ts` 独立维护基地启用、开线、库存调拨、回收位和整备规则。作战成败不得授予我方装备或设施升级。部署、开线、转场与作战共用时段预算，保障操作不占主线节点。
 - F-35 篇章在窄屏使用原始字号，任务节点重排为卡片，战术地图、操作面板和态势面板纵向滚动。F-35B 的规划草稿随战役存档按行动和飞机保存；回收位在实际派遣时预约。
 - 系列导航与本地运行方式见根目录 `README.md`。F-117 的中英文原设计文档现位于 `apps/usaf/f117/tactical-command/`。
 

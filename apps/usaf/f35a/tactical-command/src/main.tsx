@@ -1,51 +1,44 @@
-import { StrictMode, useState } from "react";
+import { FleetPicker } from "@usaf/fleet";
+import { StrictMode, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Caption } from "@usaf/sim-core";
 import {
-  CampaignNetwork, CollapsibleSection, FleetTerminal, I18nProvider, ViewportScaler, baseArea, createSortie,
-  projectIntel, useBattleClock, useFleetCampaign, useI18n,
+  CampaignNetwork, EnemyEffects, CollapsibleSection, FleetTerminal, I18nProvider, ViewportScaler, baseArea, createSortie,
+  getIntelAccessTier, hasTotalIntel, IntelAccessIndicator, MissionBriefing, missionEffectKey, missionPreview,
+  playable, useBattleClock, useFleetCampaign, useI18n,
 } from "@usaf/tactical";
-import type { FleetTacticalView, NetworkNode, Vector2 } from "@usaf/tactical";
+import type { FleetTacticalView } from "@usaf/tactical";
 import "@usaf/tactical/styles.css";
 import {
-  available, editRoute, freshCampaign, home, missionFor, missions, objectiveView, planFor, prepare, recall,
+  available, editRoute, enemyFor, serviceBays, freshCampaign, home, missionSeed, networkFor, serviceTime, objectiveView, planFor, prepare, previewOperation, recall,
   restoreCampaign, selectedObjective, start, tick, updateOrder,
 } from "./game";
-import type { Frame, FrameId, MissionId } from "./game";
+import type { FrameId, MissionId } from "./game";
 
 const chapterTitle: Caption = ["F-35A 战术指挥系统", "F-35A Tactical Command System"];
 const saveKey = "usaf:f35a:campaign";
-const phases: Record<Frame["phase"], Caption> = {
-  ready: ["待命", "Ready"], outbound: ["出动", "Outbound"], returning: ["返航", "Returning"],
-  waiting: ["待整备", "Queued"], servicing: ["整备", "Servicing"], lost: ["损失", "Lost"],
-};
-const locations: Record<MissionId, Vector2> = {
-  survey: { x: 170, y: 180 }, service: { x: 170, y: 410 }, fusion: { x: 485, y: 180 }, final: { x: 825, y: 300 },
-};
-const edges = [
-  { from: "survey", to: "fusion" }, { from: "survey", to: "final" },
-  { from: "fusion", to: "final" }, { from: "service", to: "final" },
-];
 
 function App() {
   const { copy, language } = useI18n();
   const t = (zh: string, en: string) => language === "zh" ? zh : en;
   const label = (caption: Caption) => t(...caption);
   const [state, setState] = useFleetCampaign(saveKey, freshCampaign, restoreCampaign);
-  const [selected, setSelected] = useState<MissionId>(state.operation?.mission ?? state.result?.mission ?? "survey");
+  const network = networkFor(state);
+  const nextMission = network.nodes.find(playable)?.id ?? "final";
+  const [selected, setSelected] = useState<MissionId>(state.operation?.mission ?? nextMission);
   const [aircraftId, setAircraftId] = useState<FrameId>("A-01");
+  const [inspection, setInspection] = useState<ReturnType<typeof previewOperation>>();
   const [speed, setSpeed] = useState(8);
   const active = state.operation;
   const result = !active && state.result?.snapshot && !state.result.dismissed ? state.result : null;
-  const op = active ?? result?.snapshot;
+  const op = active ?? result?.snapshot ?? inspection;
   const running = Boolean(active && active.status !== "planning");
   useBattleClock(running, speed, setState, tick);
 
-  const mission = missionFor(op?.mission ?? selected);
-  const nodes: NetworkNode[] = missions.map(({ id, title }, index) => ({
-    id, label: label(title), position: locations[id], code: "A-" + String(index + 1).padStart(2, "0"),
-    status: state.completed.includes(id) ? "COMPLETED" : available(state, id) ? "AVAILABLE" : "LOCKED",
-  }));
+  const tier = getIntelAccessTier(network);
+  const nodes = network.nodes.map((node) => ({ ...node, label: copy.enums.missionType[node.type] }));
+  const mission = nodes.find((node) => node.id === (op?.mission ?? selected)) ?? nodes[0];
+  const preview = useMemo(() => missionPreview(missionSeed(state.seed, mission.id)), [state.seed, mission.id]);
   let view: FleetTacticalView | undefined;
   if (op) {
     const frame = op.frames.find(({ id }) => id === aircraftId) ?? op.frames[0];
@@ -59,7 +52,6 @@ function App() {
         ...op.battlefield,
         status: result ? result.success ? "SUCCESS" : "FAILED" : selectedMode,
         aircraft: frame.parked ?? tactical.aircraft, engagement: tactical.engagement, route: result ? frame.lastRoute ?? tactical.route : tactical.route,
-        radarIntel: projectIntel(op.battlefield, () => state.quality),
         target, extractionArea: recovery,
       },
       overlay: {
@@ -72,23 +64,28 @@ function App() {
       },
       selectAircraft: (id) => setAircraftId(id as FrameId),
       flightTelemetry: { airborne: Boolean(frame.flight), elapsedMs: frame.flight?.elapsedMs },
-      showBelief: state.quality === 100 && state.fullView,
-      canUseAiDebug: state.quality === 100,
+      showBelief: hasTotalIntel(tier) && (Boolean(inspection) || state.fullView),
+      onClosePreview: inspection ? () => setInspection(undefined) : undefined,
+      canUseAiDebug: hasTotalIntel(tier),
       toggleBelief: () => setState((current) => ({ ...current, fullView: !current.fullView })),
-      readOnly: Boolean(result || active?.status === "recalling" || frame.phase === "lost"),
+      readOnly: Boolean(inspection || result || active?.status === "recalling" || frame.phase === "lost"),
       dispatch: (action) => setState((current) => editRoute(current, frame.id, action)),
       controls: <>
         <section className="panel-section mission-status">
           <span className="section-kicker">{copy.control.kicker}</span>
-          <h2>{label(mission.title)}</h2>
+          <h2>{mission.label}</h2>
           {result && <p role="status" className="fleet-result">{result.success ? t("任务完成", "Mission complete") : t("任务失败", "Mission failed")}
             {" · "}{t("回收", "Recoveries")} {result.recoveries}{" · "}{t("损失", "Losses")} {result.losses}</p>}
+          {result?.success && <p className="hint">{copy.campaign.effect[missionEffectKey(nodes, mission)]}{copy.common.sentencePeriod}</p>}
           <div className="button-row">
             {!running && <button className="primary-button return-network-button" type="button"
-              onClick={() => setState((current) => {
-                if (current.operation && current.operation.status !== "planning") return current;
-                return { ...current, operation: null, result: current.result && { ...current.result, dismissed: true } };
-              })}>{copy.control.returnNetwork}</button>}
+              onClick={() => {
+                if (result?.success) setSelected(nextMission);
+                setState((current) => {
+                  if (current.operation && current.operation.status !== "planning") return current;
+                  return { ...current, operation: null, result: current.result && { ...current.result, dismissed: true } };
+                });
+              }}>{copy.control.returnNetwork}</button>}
             {!running && !result && <button className="primary-button" type="button" disabled={!op.frames.some((item) => item.order.repeat)}
               onClick={() => setState((current) => start(current, mission.id))}>{copy.control.confirmRoute}</button>}
             {!running && !result && <button className="secondary-button" type="button"
@@ -97,11 +94,8 @@ function App() {
               onClick={() => setState(recall)}>{t("停止出动并回收", "STOP SORTIES AND RECOVER")}</button>}
           </div>
         </section>
-        <CollapsibleSection title={t("出动编组", "FLIGHT ASSIGNMENT")} meta={op.frames.filter(({ flight }) => flight).length + "/4"}>
-          <div className="fleet-pick">
-            {op.frames.map((item) => <button key={item.id} type="button" aria-pressed={frame.id === item.id}
-              onClick={() => setAircraftId(item.id)}>{item.id} · {label(phases[item.phase])}</button>)}
-          </div>
+        <CollapsibleSection title={t("出动编组", "FLIGHT ASSIGNMENT")} meta={op.frames.filter(({ flight }) => flight).length + "/" + op.frames.length}>
+          <FleetPicker frames={op.frames} selected={frame.id} onSelect={setAircraftId} />
           {!result && frame.phase !== "lost" && <div className="fleet-form">
             <label className="fleet-check"><input type="checkbox" checked={frame.order.repeat} disabled={op.status === "recalling"}
               onChange={(event) => {
@@ -119,7 +113,7 @@ function App() {
           </div>}
           {running && op.status === "running" && !op.frames.some((item) => item.flight || (item.phase === "servicing" && item.order.repeat)) &&
             <p className="hint">{t("等待出动指令。可以重新分配目标或启用待命飞机。", "Awaiting orders. Assign a new objective or activate a standby aircraft.")}</p>}
-          <p className="hint">{t("整备席位", "SERVICE BAYS")} {op.frames.filter(({ phase }) => phase === "servicing").length}/{state.bays}</p>
+          <p className="hint">{t("整备席位", "SERVICE BAYS")} {op.frames.filter(({ phase }) => phase === "servicing").length}/{serviceBays}</p>
         </CollapsibleSection>
       </>,
       telemetry: <CollapsibleSection title={t("目标进度", "OBJECTIVES")}>
@@ -134,20 +128,24 @@ function App() {
     seed={state.seed} running={running} speed={speed} onSpeed={setSpeed} view={view} onReset={(seed) => {
       if ((state.completed.length || state.result) && !window.confirm(t("开始新的行动序列？", "Start a new campaign?"))) return;
       setState(freshCampaign(seed || "LIGHTNING"));
+      setInspection(undefined);
       setSelected("survey");
-    }} network={<CampaignNetwork nodes={nodes} edges={edges} selectedId={selected} onSelect={(id) => setSelected(id as MissionId)}
+    }} network={<CampaignNetwork nodes={nodes} edges={network.edges} selectedId={selected} onSelect={(id) => setSelected(id as MissionId)}
       resources={<>
-        <span>{t("情报准确度", "INTEL QUALITY")} <strong>{state.quality}%</strong></span>
-        <span>{t("整备席位", "SERVICE BAYS")} <strong>{state.bays}</strong></span>
+        <IntelAccessIndicator tier={tier} />
+        <span>{t("整备席位", "SERVICE BAYS")} <strong>{serviceBays}</strong></span>
+        <span>{t("整备用时", "SERVICE TIME")} <strong>{serviceTime} {copy.common.secondsUnit}</strong></span>
+        <EnemyEffects enemy={enemyFor(state)} />
+        {state.completed.includes("final") && <span>{copy.campaign.networkCompleted}</span>}
       </>}
       preview={<>
-        <span className="section-kicker">{copy.campaign.previewKicker}</span>
-        <h3>{label(mission.title)}</h3>
-        <p>{label(mission.brief)}</p><p>{label(mission.reward)}</p>
-        <button className="primary-button" type="button" disabled={!available(state, selected)} onClick={() => {
+        <MissionBriefing nodes={nodes} selected={mission} code={mission.code} preview={preview} />
+        <button className="primary-button" type="button" disabled={mission.status !== "LOCKED" && !available(state, selected)} onClick={() => {
           setAircraftId("A-01");
-          setState((current) => prepare(current, selected));
-        }}>{copy.campaign.planMission}</button>
+          if (mission.status === "LOCKED") setInspection(previewOperation(state, selected));
+          else setState((current) => prepare(current, selected));
+        }}>{mission.status === "COMPLETED" ? copy.campaign.missionCompleted
+          : mission.status === "LOCKED" ? copy.campaign.previewMission : copy.campaign.planMission}</button>
       </>}
     />} />;
 }

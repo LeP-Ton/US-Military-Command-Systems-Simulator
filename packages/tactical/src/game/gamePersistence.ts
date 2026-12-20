@@ -1,3 +1,4 @@
+import { applyProgress, progressFromNodes } from "../domain/campaignNetwork";
 import { gameConfig } from "../config/gameConfig";
 import { syncEventSequenceFromRun } from "../domain/factories";
 import { campaignBalance } from "../domain/campaignBalance";
@@ -114,11 +115,12 @@ export function loadRunProgress(): RunState | undefined {
       tacticalProfile: _legacyTacticalProfile,
       ...currentEnemyState
     } = legacyState.enemyState;
+    const savedNodes = legacyState.campaign.nodes;
     const restored: RunState = {
       ...currentState,
       campaign: {
         ...legacyState.campaign,
-        nodes: legacyState.campaign.nodes.map((node) => ({
+        nodes: applyProgress(savedNodes, progressFromNodes(savedNodes)).map((node) => ({
           ...node,
           preview: {
             radarDensity: node.preview.radarDensity,
