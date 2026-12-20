@@ -115,7 +115,7 @@ describe("F-35A 机队战役", () => {
 
   it("两次情报任务开启全景，压制和打击影响终局战场，完整战役能够结算", () => {
     // 固定可由测试脚本通关的种子，全程启用真实雷达和终局增援。
-    const first = settle(launchPlanned(freshCampaign("PARITY70"), "survey", frameIds));
+    const first = settle(launchPlanned(freshCampaign("PARITY15"), "survey", frameIds));
     const defense = settle(launchPlanned(first, "service", frameIds));
     expect(getIntelAccessTier(networkFor(defense))).toBe(1);
     expect(enemyFor(defense).radarCoverageModifier).toBeCloseTo(0.9);
@@ -138,7 +138,7 @@ describe("F-35A 机队战役", () => {
   });
 
   it("失败不生效，改选后仅改变敌方扫描", () => {
-    const initial = freshCampaign();
+    const initial = freshCampaign("SHIELD-2");
     expect(networkFor(initial).nodes).toHaveLength(7);
     expect(launchPlanned(initial, "service")).toBe(initial);
     const lost = launchPlanned(initial, "survey", frameIds);
@@ -323,7 +323,7 @@ describe("F-35A 机队战役", () => {
   });
 
   it("两次指挥打击达到共同下限，长机单次命中只扣一点耐久", () => {
-    const state = freshCampaign("SHIELD-0");
+    const state = freshCampaign("SHIELD-2");
     state.completed = ["survey", "relay", "fusion", "payload"];
     let final = launchPlanned(state, "final", ["A-01"]);
     expect(final.operation?.battlefield.commanderCoordinationModifier).toBeCloseTo(0.45);
@@ -353,7 +353,7 @@ describe("F-35A 机队战役", () => {
         expect(op.battlefield.radarScanRateModifier).toBe(1);
         expect(op.battlefield.target.position).toEqual(op.positions[0]);
         for (const [index, target] of objectiveView(op).entries()) {
-          expect(Math.hypot(target.point.x - home.x, target.point.y - home.y)).toBeGreaterThanOrEqual(400);
+          expect(Math.hypot(target.point.x - home.x, target.point.y - home.y)).toBeGreaterThanOrEqual(600);
           for (const other of op.positions.slice(0, index)) {
             expect(Math.hypot(target.point.x - other.x, target.point.y - other.y)).toBeGreaterThanOrEqual(150);
           }
@@ -365,12 +365,14 @@ describe("F-35A 机队战役", () => {
     }
   });
 
-  it("重抽原先紧靠基地的目标，既有任务仍直接恢复存档坐标", () => {
-    const campaign = freshCampaign("CHECK-8");
+  it("重抽距基地 400 至 600 u 的旧目标，已保存的任务仍按原坐标恢复", () => {
+    const campaign = freshCampaign("LIGHTNING");
     campaign.completed = ["survey", "service"];
     const planned = prepare(campaign, "crew");
     const old = prepareAirMission(missionSeed(campaign.seed, "crew"), enemyFor(campaign), 1).positions[0];
-    expect(Math.hypot(old.x - home.x, old.y - home.y)).toBeLessThan(400);
+    const previousDistance = Math.hypot(old.x - home.x, old.y - home.y);
+    expect(previousDistance).toBeGreaterThanOrEqual(400);
+    expect(previousDistance).toBeLessThan(600);
     expect(planned.operation!.positions[0]).not.toEqual(old);
     expect(planned.operation!.positions).toEqual(previewOperation(campaign, "crew").positions);
     const saved = JSON.parse(JSON.stringify(planned));
