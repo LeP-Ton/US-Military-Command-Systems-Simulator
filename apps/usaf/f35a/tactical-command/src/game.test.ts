@@ -115,7 +115,7 @@ describe("F-35A 机队战役", () => {
 
   it("两次情报任务开启全景，压制和打击影响终局战场，完整战役能够结算", () => {
     // 固定可由测试脚本通关的种子，全程启用真实雷达和终局增援。
-    const first = settle(launchPlanned(freshCampaign("PARITY-41"), "survey", frameIds));
+    const first = settle(launchPlanned(freshCampaign("PARITY-56"), "survey", frameIds));
     const defense = settle(launchPlanned(first, "service", frameIds));
     expect(getIntelAccessTier(networkFor(defense))).toBe(1);
     expect(enemyFor(defense).radarCoverageModifier).toBeCloseTo(0.9);

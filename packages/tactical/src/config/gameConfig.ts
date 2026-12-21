@@ -12,6 +12,8 @@ export const gameConfig = {
     speed: { "F-117": 3.6, "F-35A": 4.5, "F-35B": 4.3 },
     /** 各机型满油后可飞行的地图单位。 */
     fuelCapacityDistance: { "F-117": 2000, "F-35A": 2600, "F-35B": 2000 },
+    /** 单次雷达发现判定使用的机型倍率。 */
+    radarDetectionMultiplier: { "F-117": 1, "F-35A": 0.9, "F-35B": 1 },
     waypointArrivalRadius: 5,
   },
   loop: {

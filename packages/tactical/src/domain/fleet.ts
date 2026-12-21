@@ -95,7 +95,7 @@ export function stepFleet(field: MissionSession, inputs: readonly SortieInput[],
     };
   });
   const battlefield = advanceBattlefield(
-    field, motions.map(({ id, sortie }) => ({ aircraft: sortie.aircraft, aircraftId: id })),
+    field, motions.map(({ id, sortie }) => ({ aircraft: sortie.aircraft, aircraftId: id, model })),
     motions.filter((motion) => motion.hit).length, dt,
   );
   const events: GameEvent[] = [];

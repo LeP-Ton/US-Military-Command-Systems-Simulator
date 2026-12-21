@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { AircraftModel } from "../config/gameConfig";
+import { SeededRandom } from "../core/SeededRandom";
 import { advanceBattlefield, advanceFlight } from "./battlefield";
+import { calculateDetectionFactors } from "./detectionModel";
 import { createFleetBattlefield, createFlightPlan, createSortie, editFlightPlan, stepFleet } from "./fleet";
+import { radarTypeProfiles } from "./radarTypes";
 
 describe("共用战场与编队", () => {
   it.each([["F-117", 3.6], ["F-35A", 4.5], ["F-35B", 4.3]] as const)(
@@ -66,6 +70,42 @@ describe("共用战场与编队", () => {
     ], 0.25, "F-35A");
     expect(second.field.elapsedMs).toBe(1250);
     expect(second.sorties.map(({ sortie }) => sortie.elapsedMs)).toEqual([1250, 250, undefined]);
+  });
+
+  it("F-35A 单次发现概率为 F-117 的 90%，发现后生成一致的接触", () => {
+    const field = createFleetBattlefield("MODEL-DETECTION");
+    const source = field.radars[0];
+    const radar = {
+      ...source, type: "ACQUISITION" as const, position: { x: 100, y: 100 }, range: 400,
+      sweepAngleDegrees: 90, scanAccumulatorSeconds: 0,
+      operator: { ...source.operator, mode: "FOCUSED_TRACK" as const, focusBearingDegrees: 90 },
+    };
+    const origin = { x: 150, y: 100 };
+    const sortie = createSortie(createFlightPlan(origin, undefined, origin), "F-117");
+    const battlefield = { ...field, radars: [radar], terrain: [], weather: [], radarScanRateModifier: 1 };
+    const scanInterval = radarTypeProfiles[radar.type].scanIntervalSeconds;
+    const observedAircraft = advanceFlight(sortie.aircraft, sortie.route, [], scanInterval, "F-117").aircraft;
+    const baseline = calculateDetectionFactors(radar, observedAircraft, [], []).probability;
+    const threshold = baseline * 0.9;
+    const justBelow = threshold - 1e-6;
+    const justAbove = threshold + 1e-6;
+
+    // 固定飞机位置与发现抽样，三种机型共用同一接触误差种子。
+    const scan = (model: AircraftModel, draw: number) => {
+      const random = vi.spyOn(SeededRandom.prototype, "next").mockReturnValueOnce(draw);
+      try {
+        return stepFleet(battlefield, [{ id: "A-01", sortie }], scanInterval, model).field.radarContacts;
+      } finally {
+        random.mockRestore();
+      }
+    };
+
+    const reference = scan("F-117", justBelow);
+    expect(reference).toHaveLength(1);
+    expect(scan("F-35A", justBelow)).toEqual(reference);
+    expect(scan("F-35A", justAbove)).toHaveLength(0);
+    expect(scan("F-117", justAbove)).toEqual(reference);
+    expect(scan("F-35B", justAbove)).toEqual(reference);
   });
 
   it("同一批回报不会被误用于其他飞机的跟踪", () => {
