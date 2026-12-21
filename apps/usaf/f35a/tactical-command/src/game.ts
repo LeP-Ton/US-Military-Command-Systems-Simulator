@@ -1,7 +1,7 @@
 import { advanceFleet, depart, fleetMissionSucceeded, fleetNetwork, fleetTargets, readyFrame, type FleetFrame, type SortiePhase } from "@usaf/fleet";
 import {
   appendEvents, routeEditEvents, campaignEffects, createFlightPlan, createGameEvent, createSortie, editFlightPlan,
-  getIntelAccessTier, hasTotalIntel, playable, prepareAirMission, recordOutcome,
+  getIntelAccessTier, hasTotalIntel, playable, prepareAirMission, recordOutcome, simulationStepSeconds,
 } from "@usaf/tactical";
 import type { NetworkProgress, GameAction, MissionSession, RouteState, Sortie, ThreatStage, Vector2 } from "@usaf/tactical";
 import { frameIds, home, missionFor, missionSeed, model, stages, targetPlacement, type FrameId, type MissionId } from "./missions";
@@ -182,7 +182,7 @@ function finish(state: State, op: Operation): State {
   };
 }
 
-export function tick(state: State, dt = 0.05): State {
+export function tick(state: State, dt = simulationStepSeconds): State {
   const current = state.operation;
   if (!current || current.status === "planning") return state;
   const battle = advanceFleet({

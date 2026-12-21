@@ -2,6 +2,8 @@
 
 ## 当前需求
 
+三个篇章共用每模拟秒 60 步的时钟。调整帧调度、倍速或复查跨帧率一致性时阅读[需求入口](./workflow/REQ-20261221151644-fixed-step-clock/README.md)。
+
 F-35A 同等条件下的单次雷达发现概率为 F-117 的 90%。涉及机型探测倍率或接触置信度时阅读[需求入口](./workflow/REQ-20261221144217-f35a-detection/README.md)。
 
 公共任务网络与机群管理。涉及任务分类、情报权限、基地保障及旧存档时阅读[需求入口](./workflow/REQ-20261218191350-campaign-network/README.md)、[陆战队任务统一与公共机群](./workflow/REQ-20261218191350-campaign-network/20261218203020-陆战队任务统一与公共机群.md)、[共享任务分类与情报权限](./workflow/REQ-20261218191350-campaign-network/20261218200054-共享任务分类与情报权限.md)与[公共任务影响和基地保障](./workflow/REQ-20261218191350-campaign-network/20261218194231-公共任务影响与独立保障.md)。

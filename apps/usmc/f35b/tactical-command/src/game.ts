@@ -2,7 +2,7 @@ import { advanceFleet, depart, fleetMissionSucceeded, fleetNetwork, fleetTargets
 import type { Caption } from "@usaf/sim-core";
 import {
   applyCampaignEffects, campaignEffects, createFleetBattlefield, createFlightPlan, createSortie, editFlightPlan,
-  getIntelAccessTier, hasTotalIntel, radarReportsForTier, legacyPosition, playable, recordOutcome, restoreProgress, sectorPoint, updateRecovery,
+  getIntelAccessTier, hasTotalIntel, radarReportsForTier, legacyPosition, playable, recordOutcome, restoreProgress, sectorPoint, simulationStepSeconds, updateRecovery,
 } from "@usaf/tactical";
 import type { MissionNodeType, NetworkProgress, Stages, GameAction, MissionSession, RouteState, Sortie, Vector2 } from "@usaf/tactical";
 
@@ -403,7 +403,7 @@ function finish(state: State, action: Action): State {
     : ["行动已结算", "Operation settled"]);
 }
 
-export function tick(state: State, dt = 0.05): State {
+export function tick(state: State, dt = simulationStepSeconds): State {
   if (!state.action) return state;
   let next: State = { ...state, action: { ...state.action, tick: state.action.tick + dt } };
   if (next.action!.tick >= windowLength) next = requestReturn(next);

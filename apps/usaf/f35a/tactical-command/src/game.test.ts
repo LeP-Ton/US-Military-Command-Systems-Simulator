@@ -92,7 +92,9 @@ describe("F-35A 机队战役", () => {
     // 双机都需要安全回收才能核对返航后的完整草稿。
     state.operation!.battlefield.radars = [];
     const routes = state.operation!.frames.map(planFor);
-    for (let i = 0; i < 15000 && state.operation?.frames.some((frame) => frame.flight); i++) state = tick(state);
+    // 两轮按模拟时间限制等待，避免步长改变后提前结束验证。
+    const maxSteps = 750 * gameConfig.loop.stepsPerSecond;
+    for (let i = 0; i < maxSteps && state.operation?.frames.some((frame) => frame.flight); i++) state = tick(state);
     expect(state.operation?.recoveries).toBe(2);
     expect(state.operation?.integrity).toEqual({ S1: 1, S2: 1 });
     expect(state.operation!.frames.map(planFor)).toEqual(routes);
@@ -100,7 +102,7 @@ describe("F-35A 机队战役", () => {
     state = confirmRoutes(state);
     expect(state.operation!.frames.map(({ sorties }) => sorties)).toEqual([2, 2, 0, 0]);
     expect(confirmRoutes(state)).toBe(state);
-    for (let i = 0; i < 35000 && state.operation; i += 1) state = tick(state);
+    for (let i = 0; i < maxSteps && state.operation; i += 1) state = tick(state);
     expect(state.result).toMatchObject({ success: true, recoveries: 4, losses: 0 });
   });
 

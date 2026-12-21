@@ -1,26 +1,26 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { gameConfig } from "../config/gameConfig";
+import { simulationStepSeconds } from "../config/gameConfig";
+import { createFixedStepClock } from "./fixedStepClock";
 import { useSimulationSpeed } from "./useSimulationSpeed";
 
 // 调度与篇章状态解耦，切换飞机或编辑航线不会重新启动时钟。
 export function useMissionClock(running: boolean, advance: (seconds: number, steps: number) => void) {
   const simulation = useSimulationSpeed();
-  const latest = useRef(advance);
-  useLayoutEffect(() => { latest.current = advance; }, [advance]);
+  const { speed } = simulation;
+  const latest = useRef({ advance, speed });
+  useLayoutEffect(() => { latest.current = { advance, speed }; }, [advance, speed]);
   useEffect(() => {
     if (!running) return;
-    let last: number | undefined;
+    const countSteps = createFixedStepClock(performance.now());
     let frame: number;
     const update = (now: number) => {
-      if (last !== undefined && now > last) {
-        latest.current(Math.min(gameConfig.loop.maxDeltaSeconds, (now - last) / 1000), simulation.speed);
-      }
-      last = now;
+      const steps = countSteps(now, latest.current.speed);
+      if (steps > 0) latest.current.advance(simulationStepSeconds, steps);
       frame = requestAnimationFrame(update);
     };
     frame = requestAnimationFrame(update);
     return () => cancelAnimationFrame(frame);
-  }, [running, simulation.speed]);
+  }, [running]);
   return simulation;
 }
 

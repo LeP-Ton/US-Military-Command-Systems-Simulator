@@ -17,7 +17,7 @@ export const gameConfig = {
     waypointArrivalRadius: 5,
   },
   loop: {
-    maxDeltaSeconds: 0.05,
+    stepsPerSecond: 60,
   },
   interaction: {
     waypointHitRadius: 18,
@@ -106,5 +106,7 @@ export const gameConfig = {
   },
   initialSeed: "ZERO-RETURN-001",
 } as const;
+
+export const simulationStepSeconds = 1 / gameConfig.loop.stepsPerSecond;
 
 export type AircraftModel = keyof typeof gameConfig.aircraft.speed;
