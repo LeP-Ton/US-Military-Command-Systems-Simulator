@@ -100,24 +100,24 @@ export function generateMissionContent(seed: string): GeneratedMissionContent {
   };
 }
 
-function targetBounds() {
-  const [min, max] = gameConfig.mission.targetCoordinateRatio;
+function targetBounds([min, max]: readonly [number, number] = gameConfig.mission.targetCoordinateRatio) {
   const range = (size: number) => [size * min, size * max] as const;
   return { x: range(gameConfig.world.width), y: range(gameConfig.world.height) };
 }
 
-export interface TargetClearance {
-  origin: Vector2;
-  minimum: number;
+export interface TargetPlacement {
+  coordinateRatio: readonly [number, number];
+  base: Vector2;
+  minimumBaseDistance: number;
 }
 
-// 仅重抽不合规的位置。首目标与额外目标分开取样，保留天气、地形和其他随机流。
-export function generateTargetPositions(seed: string, first: Vector2, count: number, clearance?: TargetClearance) {
-  const bounds = targetBounds();
+// 配置了独立选址范围时，首目标也从该范围取样。专用随机流避免改变基础地形和天气。
+export function generateTargetPositions(seed: string, first: Vector2, count: number, placement?: TargetPlacement) {
+  const bounds = targetBounds(placement?.coordinateRatio);
   const points: Vector2[] = [];
-  const allowed = (point: Vector2) => (!clearance || distanceBetween(point, clearance.origin) >= clearance.minimum)
+  const allowed = (point: Vector2) => (!placement || distanceBetween(point, placement.base) >= placement.minimumBaseDistance)
     && points.every((other) => distanceBetween(point, other) >= gameConfig.mission.targetSpacing);
-  if (count > 0 && allowed(first)) points.push(first);
+  if (!placement && count > 0) points.push(first);
   if (points.length === count) return points;
   const corners = bounds.x.flatMap((x) => bounds.y.map((y) => ({ x, y })));
   const extra = new SeededRandom(seed + ":ADDITIONAL-TARGETS");

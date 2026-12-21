@@ -18,6 +18,7 @@ export function createMission(seed: string): MissionSession {
     destroyed: false,
   };
   const { radars } = generated;
+  const fuelCapacity = gameConfig.aircraft.fuelCapacityDistance["F-117"];
   return {
     id: `mission-${seed}`,
     seed: `${seed}-M01`,
@@ -27,8 +28,8 @@ export function createMission(seed: string): MissionSession {
       position: { ...insertionPoint },
       headingDegrees: 0,
       speed: gameConfig.aircraft.speed["F-117"],
-      fuelRemaining: gameConfig.aircraft.fuelCapacityDistance,
-      fuelCapacity: gameConfig.aircraft.fuelCapacityDistance,
+      fuelRemaining: fuelCapacity,
+      fuelCapacity,
     },
     route: createInitialRoute(),
     terrain: generated.terrain,

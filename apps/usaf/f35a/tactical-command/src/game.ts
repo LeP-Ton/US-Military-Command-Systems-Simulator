@@ -4,7 +4,7 @@ import {
   getIntelAccessTier, hasTotalIntel, playable, prepareAirMission, recordOutcome,
 } from "@usaf/tactical";
 import type { NetworkProgress, GameAction, MissionSession, RouteState, Sortie, ThreatStage, Vector2 } from "@usaf/tactical";
-import { frameIds, home, missionFor, missionSeed, model, stages, targetClearance, type FrameId, type MissionId } from "./missions";
+import { frameIds, home, missionFor, missionSeed, model, stages, targetPlacement, type FrameId, type MissionId } from "./missions";
 export * from "./missions";
 
 export interface Frame extends FleetFrame<Sortie, FrameId> {
@@ -56,7 +56,7 @@ export function previewOperation(state: State, id: MissionId): Operation {
   const intelTier = getIntelAccessTier(networkFor(state));
   const finalDefense = mission.type === "FINAL_STRIKE" ? state.completed.map((key) => missionFor(key).type) : undefined;
   const { battlefield, positions } = prepareAirMission(missionSeed(state.seed, id), enemyFor(state), intelTier,
-    finalDefense, mission.objectives.map((spec) => spec.id), targetClearance);
+    finalDefense, mission.objectives.map((spec) => spec.id), targetPlacement);
   return {
     mission: id, status: "planning", battlefield, origin: home, positions, intelTier,
     frames: frameIds.map((id) => ({ ...readyFrame(id), plannedRoute: createFlightPlan(home, undefined, home) })),

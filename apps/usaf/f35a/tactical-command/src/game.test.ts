@@ -1,7 +1,7 @@
-import { createFlightPlan, getIntelAccessTier, hasTotalIntel, missionEffectKey, missionPreview, missionTypes, prepareAirMission, stageTypes } from "@usaf/tactical";
+import { createFlightPlan, createSortie, gameConfig, getIntelAccessTier, hasTotalIntel, missionEffectKey, missionPreview, missionTypes, prepareAirMission, stageTypes } from "@usaf/tactical";
 import { describe, expect, it } from "vitest";
 import {
-  available, confirmRoutes, dispatchableFrames, editRoute, endMission, enemyFor, fleetAlarm, frameIds, freshCampaign, hasRoute, home, missionSeed, objectiveView,
+  available, confirmRoutes, dispatchableFrames, editRoute, endMission, enemyFor, fleetAlarm, frameIds, freshCampaign, hasRoute, home, missionSeed, model, objectiveView,
   networkFor, planFor, prepare, previewOperation, tick,
 } from "./game";
 import { restoreCampaign } from "./persistence";
@@ -115,7 +115,7 @@ describe("F-35A 机队战役", () => {
 
   it("两次情报任务开启全景，压制和打击影响终局战场，完整战役能够结算", () => {
     // 固定可由测试脚本通关的种子，全程启用真实雷达和终局增援。
-    const first = settle(launchPlanned(freshCampaign("PARITY15"), "survey", frameIds));
+    const first = settle(launchPlanned(freshCampaign("PARITY-41"), "survey", frameIds));
     const defense = settle(launchPlanned(first, "service", frameIds));
     expect(getIntelAccessTier(networkFor(defense))).toBe(1);
     expect(enemyFor(defense).radarCoverageModifier).toBeCloseTo(0.9);
@@ -138,7 +138,7 @@ describe("F-35A 机队战役", () => {
   });
 
   it("失败不生效，改选后仅改变敌方扫描", () => {
-    const initial = freshCampaign("SHIELD-2");
+    const initial = freshCampaign("SHIELD-10");
     expect(networkFor(initial).nodes).toHaveLength(7);
     expect(launchPlanned(initial, "service")).toBe(initial);
     const lost = launchPlanned(initial, "survey", frameIds);
@@ -343,7 +343,10 @@ describe("F-35A 机队战役", () => {
     expect(restoreCampaign(JSON.parse(JSON.stringify(resumed)), 2)?.legacyStages).toEqual(resumed.legacyStages);
   });
 
-  it("沿用单机篇章的阶段与扫描基准，首目标和额外目标都满足距离及覆盖规则", () => {
+  it("沿用单机篇章的阶段与扫描基准，首目标和额外目标均可在中央区外选址", () => {
+    const { width, height } = gameConfig.world;
+    const [low, high] = gameConfig.mission.targetCoordinateRatio;
+    const outsideCentralArea = new Set<number>();
     for (let i = 0; i < 20; i++) {
       const state = freshCampaign("coverage-" + i);
       const { nodes } = networkFor(state);
@@ -353,7 +356,15 @@ describe("F-35A 机队战役", () => {
         expect(op.battlefield.radarScanRateModifier).toBe(1);
         expect(op.battlefield.target.position).toEqual(op.positions[0]);
         for (const [index, target] of objectiveView(op).entries()) {
-          expect(Math.hypot(target.point.x - home.x, target.point.y - home.y)).toBeGreaterThanOrEqual(600);
+          const { x, y } = target.point;
+          expect(x).toBeGreaterThanOrEqual(width * 0.1);
+          expect(x).toBeLessThanOrEqual(width * 0.9);
+          expect(y).toBeGreaterThanOrEqual(height * 0.1);
+          expect(y).toBeLessThanOrEqual(height * 0.9);
+          if (x < width * low || x > width * high || y < height * low || y > height * high) {
+            outsideCentralArea.add(index);
+          }
+          expect(Math.hypot(x - home.x, y - home.y)).toBeGreaterThanOrEqual(600);
           for (const other of op.positions.slice(0, index)) {
             expect(Math.hypot(target.point.x - other.x, target.point.y - other.y)).toBeGreaterThanOrEqual(150);
           }
@@ -363,6 +374,30 @@ describe("F-35A 机队战役", () => {
         }
       }
     }
+    expect(outsideCentralArea).toEqual(new Set([0, 1, 2]));
+  });
+
+  it("以固定机型航程飞到选址区最远角，直飞后仍可回收", () => {
+    const planned = prepare(freshCampaign(), "survey");
+    const op = planned.operation!;
+    const { width, height } = gameConfig.world;
+    // 内部坐标的右上角距左下基地最远。隔离防空因素以检验航程。
+    op.positions[0] = { x: width * 0.9, y: height * 0.1 };
+    op.battlefield.radars = [];
+    op.integrity.S2 = 0;
+    const [target] = objectiveView(op);
+    const directDistance = 2 * Math.hypot(target.point.x - op.origin.x, target.point.y - op.origin.y);
+    const withRoute = plot(planned, "A-01", target);
+    const draft = createSortie(planFor(withRoute.operation!.frames[0]), model);
+    expect(draft.aircraft).toMatchObject({ fuelCapacity: 2600, fuelRemaining: 2600 });
+    expect(draft.aircraft.fuelCapacity).toBeGreaterThan(directDistance);
+    let airborne = confirmRoutes(withRoute);
+    expect(airborne.operation?.frames[0].flight?.aircraft).toEqual(draft.aircraft);
+
+    for (let i = 0; i < 4000 && airborne.operation?.recoveries === 0; i++) airborne = tick(airborne, 0.25);
+    expect(airborne.operation?.integrity.S1).toBe(1);
+    expect(airborne.operation?.recoveries).toBe(1);
+    expect(airborne.operation?.frames[0].parked?.fuelRemaining).toBeGreaterThan(0);
   });
 
   it("重抽距基地 400 至 600 u 的旧目标，已保存的任务仍按原坐标恢复", () => {

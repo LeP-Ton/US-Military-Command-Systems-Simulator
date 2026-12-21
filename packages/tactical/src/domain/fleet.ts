@@ -48,10 +48,11 @@ export function createFlightPlan(origin: Vector2, objective: Vector2 | undefined
 }
 
 export function createSortie(route: RouteState, model: AircraftModel, position = route.waypoints[0].position): Sortie {
+  const fuelCapacity = gameConfig.aircraft.fuelCapacityDistance[model];
   return {
     aircraft: {
       position: { ...position }, headingDegrees: 0, speed: gameConfig.aircraft.speed[model],
-      fuelRemaining: gameConfig.aircraft.fuelCapacityDistance, fuelCapacity: gameConfig.aircraft.fuelCapacityDistance,
+      fuelRemaining: fuelCapacity, fuelCapacity,
     },
     route,
     engagement: createEngagementState(),

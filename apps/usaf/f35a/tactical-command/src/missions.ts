@@ -3,7 +3,11 @@ import { campaignMissionSeed, insertionPoint, stageTypes, type MissionNodeType, 
 
 export const model = "F-35A";
 export const home = insertionPoint;
-export const targetClearance = { origin: home, minimum: 600 } as const;
+export const targetPlacement = {
+  coordinateRatio: [0.1, 0.9],
+  base: home,
+  minimumBaseDistance: 600,
+} as const;
 export const frameIds = ["A-01", "A-02", "A-03", "A-04"] as const;
 export type FrameId = typeof frameIds[number];
 

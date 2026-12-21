@@ -7,7 +7,7 @@
 - 根目录为 npm Workspaces 仓库。系列入口在 `portal/`，静态构建将三个篇章汇入根目录的 `dist/`。开发入口为 `npm run dev`，可用 `npm run dev:f117`、`npm run dev:f35a`、`npm run dev:f35b` 独立运行篇章。
 - 三个篇章均为 L2。F-117、F-35A 属于美国空军，F-35B 属于美国海军陆战队。F-117 的游戏规则见下文。F-35A 管理逐机航线与手动多轮出动。F-35B 管理基地、跨基地回收及当地保障。
 - `packages/sim-core/` 提供共享的确定性随机数。`packages/tactical/` 从 F-117 提供任务网络、战术界面、航点交互与敌方态势模拟。F-35 多机共用同一战场的天气和雷达，每架飞机分别维护航线、燃油和告警。各篇章独立定义任务目标与存档。
-- 三个篇章共用 `packages/tactical/src/config/gameConfig.ts` 的分机型基础速度和 `game/useSimulationSpeed.ts` 的模拟倍率。机型只影响飞行速度。战场默认 1×，仅开发模式在任务执行时开放倍速，倍率不写入存档。
+- 三个篇章的基础速度与满油航程按机型配置在 `packages/tactical/src/config/gameConfig.ts`，共用 `game/useSimulationSpeed.ts` 的模拟倍率。战场默认 1×，仅开发模式在任务执行时开放倍速，倍率不写入存档。
 - 三个篇章共用 `packages/tactical/src/domain/missionCatalog.ts` 的五类任务与双语说明、`ui/MissionBriefing.tsx` 的任务预览及 `domain/intelAccess.ts` 的权限和雷达报告。权限由已完成的情报行动派生，视图开关不授予权限。F-35B 的基地行动不授予或消耗情报权限。
 - 三个篇章在 `packages/tactical/src/domain/campaignNetwork.ts` 共用分层任务网络。由阶段配置生成相邻连线和节点位置，由结算记录推导执行权限。成功关闭同层所有备选，失败允许重试或改选。战场影响由 `packages/tactical/src/domain/campaignEffects.ts` 共用，参数来自 `campaignBalance.ts`。仅对基础战场应用一次，恢复在途战场时不重复应用。
 - F-117 和 F-35A 的新战役共用 `procedural/campaignGenerator.ts` 的四阶段任务类型和种子、`domain/airMission.ts` 的战场准备与真实目标防御，以及任务网络、任务控制、引导和复盘组件。三个篇章共用 `game/routeCommands.ts` 的航点编辑和 `game/useMissionClock.ts` 的时钟与保存调度。F-35A 的多目标耐久与机队状态在篇章内维护，旧阶段和固定坐标的兼容逻辑集中于 `persistence.ts`。

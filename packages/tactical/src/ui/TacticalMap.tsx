@@ -208,9 +208,18 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
         obstacles.push({ x: x * s, y: y * s, width: width * s, height: height * s });
       };
       // 仅为本视图真正绘出的标注让位，避免箭头间隙泄露未知雷达位置。
-      const drawLabel = (label: string, x: number, y: number) => {
+      const drawLabel = (label: string, x: number, y: number, width = context.measureText(label).width) => {
         context.fillText(label, x, y);
-        reserve(x, y - 12, context.measureText(label).width, 16);
+        reserve(x, y - 12, width, 16);
+      };
+      const drawSiteLabel = (label: string, position: Vector2, yOffset: number) => {
+        const width = context.measureText(label).width;
+        const right = position.x + mapCenterMarkerSize;
+        // 靠近右边缘时向左标注，顶部和底部也给文字留出空间。
+        const x = right + width <= gameConfig.world.width ? right
+          : Math.max(0, position.x - mapCenterMarkerSize - width);
+        const y = Math.max(12, Math.min(position.y + yOffset, gameConfig.world.height - 4));
+        drawLabel(label, x, y, width);
       };
 
       context.strokeStyle = "rgba(75, 133, 116, 0.18)";
@@ -340,11 +349,7 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
         );
         context.font = "12px monospace";
         reserve(target.position.x - 7, target.position.y - 7, 14, 14);
-        drawLabel(
-          target.label,
-          target.position.x + mapCenterMarkerSize,
-          overlay ? target.position.y - 19 : target.position.y + 4,
-        );
+        drawSiteLabel(target.label, target.position, overlay ? -19 : 4);
       }
 
       mission.terrain.forEach((terrain) => {
@@ -391,10 +396,9 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
         context.font = "12px monospace";
         const identificationMark = report.level === "CONFIRMED" && report.positionErrorRadius === 0 ? "" : "?";
         reserve(position.x - 9, position.y - 9, 18, 18);
-        drawLabel(
+        drawSiteLabel(
           `${report.radarId}${identificationMark} ${copy.enums.radarType[report.radarType]} ${copy.enums.radarIntelLevel[report.level]}`,
-          position.x + mapCenterMarkerSize,
-          position.y + 4,
+          position, 4,
         );
       });
 
@@ -425,10 +429,9 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
         );
         context.font = "12px monospace";
         reserve(radar.position.x - 7, radar.position.y - 7, 14, 14);
-        drawLabel(
+        drawSiteLabel(
           `${radar.id} ${copy.enums.radarType[radar.type]} ${copy.enums.operatorMode[radar.operator.mode]}`,
-          radar.position.x + mapCenterMarkerSize,
-          radar.position.y + 4,
+          radar.position, 4,
         );
       });
 
