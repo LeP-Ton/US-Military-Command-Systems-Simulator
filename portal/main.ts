@@ -1,7 +1,7 @@
 import { groups, levels } from "../apps/catalog.js";
 import { gameConfig, type AircraftModel } from "../packages/tactical/src/config/gameConfig";
 import { icon, planform } from "./symbols";
-import insignia from "./art/centcom.png";
+import insignia from "./art/shield.svg";
 import { showPreview } from "./preview";
 import "./style.css";
 
@@ -50,8 +50,8 @@ function render() {
   root.innerHTML = `
     <header class="topbar"><div class="rail">
       <div class="brand">
-        <img class="insignia" src="${insignia}" width="56" height="56"
-          alt="${t("美国中央司令部徽章", "United States Central Command emblem")}">
+        <img class="insignia" src="${insignia}" width="42" height="47"
+          alt="${t("四星条纹盾牌", "Four-star striped shield")}">
         <div><h1>${title}</h1><p lang="en">${t("U.S. Military Command Systems Simulator", "Tactical command systems")}</p></div>
       </div>
       <div class="tools">

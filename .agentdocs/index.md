@@ -2,7 +2,7 @@
 
 ## 当前需求
 
-系列主页的军种选择、双语入口和[标题徽章](./workflow/REQ-20261221155947-portal-redesign/20261221173204-主页标题徽章.md)。调整[战术地图和预览动画](./workflow/REQ-20261221155947-portal-redesign/20261221171949-战术地图主页与动态预览.md)、机型资料时阅读[统一 F-117 俯视图](./workflow/REQ-20261221155947-portal-redesign/20261221162517-统一F117俯视图.md)与[需求入口](./workflow/REQ-20261221155947-portal-redesign/README.md)。
+系列主页的军种选择、双语入口和[标题四星盾牌](./workflow/REQ-20261221155947-portal-redesign/20261221175509-主页四星盾牌.md)。调整[战术地图和预览动画](./workflow/REQ-20261221155947-portal-redesign/20261221171949-战术地图主页与动态预览.md)、机型资料时阅读[统一 F-117 俯视图](./workflow/REQ-20261221155947-portal-redesign/20261221162517-统一F117俯视图.md)与[需求入口](./workflow/REQ-20261221155947-portal-redesign/README.md)。
 
 F-35A 和 F-35B 的系统标识、战术地图飞机及图例。修改机型剪影、航向旋转和机号布局时阅读[需求入口](./workflow/REQ-20261221154058-f35-silhouettes/README.md)。
 

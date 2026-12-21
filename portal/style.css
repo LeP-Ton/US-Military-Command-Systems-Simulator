@@ -37,7 +37,7 @@ button { border: 0; padding: 0; background: none; }
 }
 .topbar .rail { min-height: 76px; justify-content: space-between; gap: 16px; }
 .brand { gap: 14px; }
-.insignia { width: 56px; height: auto; flex-shrink: 0; }
+.insignia { width: 42px; height: auto; flex-shrink: 0; }
 h1 { font-size: clamp(20px, 1.46vw, 24px); color: var(--gold); letter-spacing: .11em; line-height: 1.35; }
 :lang(en) h1 { letter-spacing: .005em; }
 .brand p { color: #7aab9b; font: 10px/1.4 var(--mono); text-transform: uppercase; letter-spacing: .14em; margin-top: 4px; }
@@ -295,14 +295,14 @@ kbd:last-child { margin-left: 14px; }
   .launch-bar { padding-block: 18px; }
   .save { margin-left: auto; padding: 0; border: none; }
   .brand { gap: 12px; }
-  .insignia { width: 48px; }
+  .insignia { width: 38px; }
   :lang(en) h1 { font-size: 18px; }
 }
 @media (max-width: 720px) {
   .topbar .rail { min-height: 72px; gap: 8px; }
   .brand p, .fullscreen, .station small { display: none; }
   .brand { gap: 8px; }
-  .insignia { width: 38px; }
+  .insignia { width: 32px; }
   h1, :lang(en) h1 { font-size: clamp(14px, 3.8vw, 18px); letter-spacing: .02em; }
   :lang(en) h1 { text-wrap: balance; font-size: 15px; }
   .languages button { min-width: 37px; height: 32px; font-size: 12px; }
@@ -325,7 +325,7 @@ kbd:last-child { margin-left: 14px; }
   footer span { gap: 6px; }
 }
 @media (max-width: 375px) {
-  .insignia { width: 34px; }
+  .insignia { width: 28px; }
   dt .icon { display: none; }
   .save .icon { display: none; }
 }
