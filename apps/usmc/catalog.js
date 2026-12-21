@@ -7,7 +7,7 @@ const catalog = {
       level: "L2", equipment: "f35b", legacy: "f35b",
       name: "F-35B",
       title: ["分布式前进基地", "Forward base network"],
-      description: ["开放前进基地，预留跨基地回收位，并把有限的保障包送到下一轮出动地点。", "Open forward bases, reserve recovery elsewhere, and deliver limited service packs to where the next flight will depart."],
+      description: ["启用前进基地，调拨补给，为机群安排跨基地回收。", "Open bases, move supplies and arrange cross-base recovery."],
       theme: "bases",
     },
   ],

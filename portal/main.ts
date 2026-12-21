@@ -1,9 +1,8 @@
 import { groups, levels } from "../apps/catalog.js";
 import { gameConfig, type AircraftModel } from "../packages/tactical/src/config/gameConfig";
-import { icon, insignia, planform } from "./symbols";
-import nighthawk from "./art/f117.jpg";
-import lightning from "./art/f35a.jpg";
-import lift from "./art/f35b.jpg";
+import { icon, planform } from "./symbols";
+import insignia from "./art/centcom.png";
+import { showPreview } from "./preview";
 import "./style.css";
 
 type Language = "zh" | "en";
@@ -20,20 +19,20 @@ function initialLanguage(): Language {
 
 const profiles: Record<string, {
   model: AircraftModel;
-  image: string;
   alias: [string, string];
   aircraft: number;
   stages: number;
 }> = {
-  f117: { model: "F-117", image: nighthawk, alias: ["夜鹰", "Nighthawk"], aircraft: 1, stages: 4 },
-  f35a: { model: "F-35A", image: lightning, alias: ["闪电 II", "Lightning II"], aircraft: 4, stages: 4 },
-  f35b: { model: "F-35B", image: lift, alias: ["闪电 II", "Lightning II"], aircraft: 4, stages: 5 },
+  f117: { model: "F-117", alias: ["夜鹰", "Nighthawk"], aircraft: 1, stages: 4 },
+  f35a: { model: "F-35A", alias: ["闪电 II", "Lightning II"], aircraft: 4, stages: 4 },
+  f35b: { model: "F-35B", alias: ["闪电 II", "Lightning II"], aircraft: 4, stages: 5 },
 };
 
 const services = groups.filter(group => group.systems.length > 0);
 const systems = services.flatMap(group => group.systems);
 const root = document.getElementById("root")!;
 let language = initialLanguage();
+let disposePreview: (() => void) | undefined;
 const t = (zh: string, en: string) => language === "zh" ? zh : en;
 const pad = (value: number) => String(value).padStart(2, "0");
 const href = (app: typeof systems[number]) => `./${import.meta.env.DEV ? app.source : app.route}/`;
@@ -50,7 +49,9 @@ function render() {
   document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
   root.innerHTML = `
     <header class="topbar"><div class="rail">
-      <div class="brand">${insignia}
+      <div class="brand">
+        <img class="insignia" src="${insignia}" width="56" height="56"
+          alt="${t("美国中央司令部徽章", "United States Central Command emblem")}">
         <div><h1>${title}</h1><p lang="en">${t("U.S. Military Command Systems Simulator", "Tactical command systems")}</p></div>
       </div>
       <div class="tools">
@@ -65,7 +66,7 @@ function render() {
     </div></header>
     <main class="rail workspace">
       <nav class="directory" aria-labelledby="catalog">
-        <h2 id="catalog">${icon("list")}${t("系统选择", "System select")}<span>${pad(systems.length)}</span></h2>
+        <h2 id="catalog">${icon("list")}${t("系统选择", "System select")}<span class="counter"></span></h2>
         <div class="services">
           ${services.map(group => `
             <section class="service">
@@ -82,21 +83,9 @@ function render() {
       </nav>
       <section id="preview" aria-label="${t("系统预览", "System preview")}">
         <div class="scene">
-          ${systems.map((app, i) => {
-            const profile = profiles[app.equipment ?? ""];
-            return profile ? `<img class="art" data-art="${i}" alt="" src="${profile.image}"
-              fetchpriority="${i === selectedIndex() ? "high" : "low"}">` : "";
-          }).join("")}
-          <div class="frame" aria-hidden="true"></div>
-          <div class="controls">
-            <div class="level"></div>
-            <div class="pager">
-              <span class="counter"></span>
-              <button data-step="-1" aria-label="${t("上一个系统", "Previous system")}">${icon("left")}</button>
-              <button data-step="1" aria-label="${t("下一个系统", "Next system")}">${icon("right")}</button>
-            </div>
-          </div>
           <div class="brief" aria-live="polite" aria-atomic="true"></div>
+          <div class="map"></div>
+          <div class="frame" aria-hidden="true"></div>
         </div>
         <div class="launch-bar">
           <dl></dl>
@@ -122,13 +111,13 @@ function select(index: number) {
   root.querySelectorAll<HTMLElement>("[data-index]").forEach(button => {
     button.setAttribute("aria-pressed", String(Number(button.dataset.index) === index));
   });
-  root.querySelectorAll<HTMLElement>("[data-art]").forEach(image => {
-    image.classList.toggle("current", Number(image.dataset.art) === index);
-  });
-  root.querySelector(".level")!.innerHTML = `<b>${app.level}</b> ${t(...levels[app.level])}`;
+  disposePreview?.();
+  const map = root.querySelector<HTMLElement>(".map")!;
+  map.hidden = !profile;
+  disposePreview = profile ? showPreview(map, profile.model, t) : undefined;
   root.querySelector(".counter")!.innerHTML = `<b>${pad(index + 1)}</b> / ${pad(systems.length)}`;
   root.querySelector(".brief")!.innerHTML = `
-    <div class="eyebrow">${group.scope.toUpperCase()} <span>//</span> ${t(...app.title)}</div>
+    <div class="eyebrow">${group[language]} <span>//</span> ${app.level} ${t(...levels[app.level])}</div>
     <h2>${app.name}${profile ? `<span>${t(...profile.alias)}</span>` : ""}</h2>
     <p>${t(...app.description)}</p>`;
   const stats = root.querySelector("dl")!;
@@ -165,7 +154,7 @@ function updateFullscreen() {
 root.addEventListener("click", async event => {
   const button = (event.target as Element).closest("button");
   if (!button) return;
-  const { language: lang, index, step } = button.dataset;
+  const { language: lang, index } = button.dataset;
   if (lang) {
     language = lang === "en" ? "en" : "zh";
     try {
@@ -177,8 +166,6 @@ root.addEventListener("click", async event => {
     root.querySelector<HTMLButtonElement>(`[data-language="${language}"]`)?.focus();
   } else if (index !== undefined) {
     switchTo(Number(index));
-  } else if (step) {
-    switchTo(selectedIndex() + Number(step));
   } else if (button.classList.contains("fullscreen")) {
     const notice = root.querySelector<HTMLElement>(".notice")!;
     notice.textContent = "";
