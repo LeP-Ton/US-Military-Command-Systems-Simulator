@@ -19,7 +19,7 @@ const availableGroups = groups.filter(group => group.systems.length > 0);
 
 function render() {
   const t = (zh: string, en: string) => language === "zh" ? zh : en;
-  const title = t("美国军事系统模拟器", "U.S. Military Systems Simulator");
+  const title = t("美国军事指挥系统模拟器", "U.S. Military Command Systems Simulator");
   document.title = title;
   document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
   root.innerHTML = `

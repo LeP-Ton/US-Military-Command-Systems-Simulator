@@ -1,6 +1,6 @@
-# 美国军事系统模拟器
+# 美国军事指挥系统模拟器
 
-U.S. Military Systems Simulator 是以虚构行动为背景的浏览器游戏系列。玩家可以从军种下的装备系列直接进入独立的指挥系统。三个现有游戏均属于 L2 部队指挥级。
+U.S. Military Command Systems Simulator 是以虚构行动为背景的浏览器游戏系列。玩家可以从军种下的装备系列直接进入独立的指挥系统。三个现有游戏均属于 L2 部队指挥级。
 
 | 军种 | 游戏 | 本次构建的入口 | 玩家决策 |
 | --- | --- | --- | --- |
@@ -103,8 +103,8 @@ A-01 仍可选时，A-05 标为「二级情报候选」。完成 A-01 后，A-05
 
 ## 线上入口
 
-- [系列入口](https://lep-ton.github.io/US-Military-Systems-Simulator/)
-- [F-117](https://lep-ton.github.io/US-Military-Systems-Simulator/f117/) · [F-35A](https://lep-ton.github.io/US-Military-Systems-Simulator/f35a/) · [F-35B](https://lep-ton.github.io/US-Military-Systems-Simulator/f35b/)
+- [系列入口](https://lep-ton.github.io/US-Military-Command-Systems-Simulator/)
+- [F-117](https://lep-ton.github.io/US-Military-Command-Systems-Simulator/f117/) · [F-35A](https://lep-ton.github.io/US-Military-Command-Systems-Simulator/f35a/) · [F-35B](https://lep-ton.github.io/US-Military-Command-Systems-Simulator/f35b/)
 
 ## 本地运行
 

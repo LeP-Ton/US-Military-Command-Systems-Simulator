@@ -4,7 +4,7 @@
 
 一款以有限情报、航线解谜和跨任务动态规划为核心的军事模拟游戏。玩家不直接操纵飞机，而是以任务指挥人员的身份，为 F-117 规划渗透、打击与撤离航线，并在任务持续执行时调整尚未抵达的未来航段。
 
-- 在线版本：<https://lep-ton.github.io/US-Military-Systems-Simulator/f117/>
+- 在线版本：<https://lep-ton.github.io/US-Military-Command-Systems-Simulator/f117/>
 - 精确规则与数值：[游戏机制手册](../../../../docs/game-mechanics.md)
 - 技术栈：React 18、TypeScript、Vite、HTML Canvas、Vitest
 - 游戏界面：简体中文 / English，可在任何页面通过语言选择弹窗切换

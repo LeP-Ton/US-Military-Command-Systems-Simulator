@@ -2,7 +2,7 @@
 
 ## 系列仓库
 
-- 系列门户为「美国军事系统模拟器」（U.S. Military Systems Simulator）。六个军种目录使用 usa、usn、usaf、usmc、ussf、uscg，联合指挥单列 joint。各目录的 catalog.js 登记应用，apps/catalog.js 统一生成入口和发布路径。
+- 系列门户为「美国军事指挥系统模拟器」（U.S. Military Command Systems Simulator）。六个军种目录使用 usa、usn、usaf、usmc、ussf、uscg，联合指挥单列 joint。各目录的 catalog.js 登记应用，apps/catalog.js 统一生成入口和发布路径。
 - L4 联合指挥放在 `apps/joint/command/`，L3 军种指挥放在 `apps/<军种>/command/`。同一装备系列的 L2 部队指挥与 L1 平台操作分别放在 `apps/<军种>/<装备>/tactical-command/` 和同级的终端目录。独立游戏在叶子目录维护自己的 package.json。
 - 根目录为 npm Workspaces 仓库。系列入口在 `portal/`，静态构建将三个篇章汇入根目录的 `dist/`。开发入口为 `npm run dev`，可用 `npm run dev:f117`、`npm run dev:f35a`、`npm run dev:f35b` 独立运行篇章。
 - 三个篇章均为 L2。F-117、F-35A 属于美国空军，F-35B 属于美国海军陆战队。F-117 的游戏规则见下文。F-35A 管理逐机航线与手动多轮出动。F-35B 管理基地、跨基地回收及当地保障。

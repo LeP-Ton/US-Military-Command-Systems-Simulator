@@ -12,7 +12,7 @@ for (const { source, route, legacy } of applications) {
   const alias = new URL(legacy + "/", dist);
   mkdirSync(alias, { recursive: true });
   writeFileSync(new URL("index.html", alias), `<!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><title>美国军事系统模拟器</title>
+<html lang="zh-CN"><meta charset="utf-8"><title>美国军事指挥系统模拟器</title>
 <script>location.replace("../${route}/" + location.search + location.hash)</script>
 <a href="../${route}/">进入篇章 / Enter campaign</a></html>\n`);
 }
