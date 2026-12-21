@@ -2,6 +2,8 @@
 
 ## 当前需求
 
+系列主页的机型预览、军种选择与双语入口。调整主页布局、机型资料或图片时阅读[统一 F-117 俯视图](./workflow/REQ-20261221155947-portal-redesign/20261221162517-统一F117俯视图.md)与[需求入口](./workflow/REQ-20261221155947-portal-redesign/README.md)。
+
 F-35A 和 F-35B 的系统标识、战术地图飞机及图例。修改机型剪影、航向旋转和机号布局时阅读[需求入口](./workflow/REQ-20261221154058-f35-silhouettes/README.md)。
 
 三个篇章共用每模拟秒 60 步的时钟。调整帧调度、倍速或复查跨帧率一致性时阅读[需求入口](./workflow/REQ-20261221151644-fixed-step-clock/README.md)。
