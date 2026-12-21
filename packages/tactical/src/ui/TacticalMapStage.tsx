@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { MissionSession } from "../domain/types";
 import type { GameAction } from "../game/gameReducer";
+import { F35Legend } from "./F35Silhouette";
 import { TacticalMap } from "./TacticalMap";
 import type { MapOverlay } from "./mapOverlay";
 import type { MapElementSelection } from "./mapSelection";
@@ -56,7 +57,7 @@ export function TacticalMapStage({
       overlay={overlay}
     />
     <div className="map-legend">
-      <span><i className="legend-aircraft" />{aircraftLabel}</span>
+      <span>{overlay ? <F35Legend /> : <i className="legend-aircraft" />}{aircraftLabel}</span>
       {variant === "MISSION" && <span><i className="legend-waypoint" />{copy.stage.waypoint}</span>}
       <span><i className="legend-extraction" />{overlay?.baseLabel ?? copy.stage.extraction}</span>
       <span><i className="legend-radar" />{radarLabel}</span>

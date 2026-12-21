@@ -7,8 +7,10 @@ export interface MapBase {
   available: boolean;
 }
 
+export type FleetModel = "F-35A" | "F-35B";
+
 export interface MapOverlay {
-  aircraftLabel: string;
+  aircraftLabel: FleetModel;
   baseLabel: string;
   selectedAircraftId: string;
   aircraft: readonly { id: string; state: AircraftState; active: boolean }[];

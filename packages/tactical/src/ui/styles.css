@@ -309,7 +309,6 @@ button:disabled { opacity: 0.32; cursor: not-allowed; }
   .waypoint-list { max-height: 260px; }
 }
 
-.fleet-brand { color: #f0c15d; font-size: 20px; letter-spacing: 0.04em; }
 .fleet-form { display: grid; gap: 9px; margin: 10px 0; }
 .fleet-form label { display: grid; gap: 4px; color: #8eb6aa; font-size: 10px; }
 .fleet-form select { border: 1px solid #31584b; background: #0a1814; color: #cde3dc; padding: 5px; font: inherit; font-size: 10px; }
@@ -326,7 +325,7 @@ button:disabled { opacity: 0.32; cursor: not-allowed; }
 [data-compact] .app-shell { display: block; overflow-y: auto; }
 [data-compact] .topbar { height: auto; padding: 12px; display: grid; gap: 10px; white-space: normal; }
 [data-compact] .brand-block { gap: 10px; min-width: 0; }
-[data-compact] .fleet-brand { flex: 0 0 52px; font-size: 16px; }
+[data-compact] .fleet-brand { flex: 0 0 68px; width: 68px; }
 [data-compact] .brand-block h1 { font-size: 16px; letter-spacing: 0.04em; }
 [data-compact] .brand-block p { font-size: 11px; line-height: 1.5; }
 [data-compact] .topbar-controls { flex-wrap: wrap; gap: 8px; }

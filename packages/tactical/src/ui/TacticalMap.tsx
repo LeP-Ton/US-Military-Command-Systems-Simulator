@@ -7,6 +7,7 @@ import type { GameAction } from "../game/gameReducer";
 import f117TopSilhouette from "../assets/f117-top-silhouette.png";
 import type { MapElementSelection } from "./mapSelection";
 import type { MapOverlay } from "./mapOverlay";
+import { drawF35 } from "./F35Silhouette";
 import { drawRoute, type RouteObstacle } from "./routePath";
 import { useI18n } from "../i18n/I18n";
 import {
@@ -493,9 +494,11 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
             Math.hypot(x - state.position.x, y - state.position.y) < 25,
           ).length;
           const labelY = y - 6 - overlapping * 15;
-          reserve(x - 18, y - 18, 36, 36);
-          reserve(x + 16, labelY - 12, aircraft.id.length * 8, 15);
-          return { ...aircraft, labelY };
+          const labelWidth = aircraft.id.length * 8;
+          const labelX = x + 26 + labelWidth <= gameConfig.world.width ? x + 26 : x - 26 - labelWidth;
+          reserve(x - 24, y - 24, 48, 48);
+          reserve(labelX, labelY - 12, labelWidth, 15);
+          return { ...aircraft, labelX, labelY };
         });
       // 飞行中的战场更新已触发重绘，沿用浏览器时间，不另启模拟时钟。
       drawRoute(context, mission, metrics.scale, obstacles, reduceMotion ? undefined : timestampMs);
@@ -515,24 +518,21 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
       }
 
       if (aircraftImage) drawAircraft(context, aircraftImage, mission.aircraft.position, mission.aircraft.headingDegrees);
-      for (const aircraft of plotted) {
-        const { position, headingDegrees } = aircraft.state;
-        const color = aircraft.id === overlay?.selectedAircraftId ? "#f2bd4a" : "#79daca";
+      if (overlay) {
         context.save();
-        context.translate(position.x, position.y);
-        context.rotate(headingDegrees * Math.PI / 180);
-        context.fillStyle = color;
-        context.beginPath();
-        context.moveTo(0, -17);
-        context.lineTo(11, 11);
-        context.lineTo(0, 6);
-        context.lineTo(-11, 11);
-        context.closePath();
-        context.fill();
-        context.restore();
-        context.fillStyle = color;
         context.font = "13px monospace";
-        context.fillText(aircraft.id, position.x + 16, aircraft.labelY);
+        context.strokeStyle = "#07100e";
+        context.lineJoin = "round";
+        context.lineWidth = 3;
+        for (const aircraft of plotted) {
+          const color = aircraft.id === overlay.selectedAircraftId ? "#f2bd4a" : "#79daca";
+          drawF35(context, overlay.aircraftLabel, aircraft.state, color);
+          // 航线可能穿过机号，先描暗边再填色。
+          context.strokeText(aircraft.id, aircraft.labelX, aircraft.labelY);
+          context.fillStyle = color;
+          context.fillText(aircraft.id, aircraft.labelX, aircraft.labelY);
+        }
+        context.restore();
       }
 
       const selectionHighlight = mapSelection

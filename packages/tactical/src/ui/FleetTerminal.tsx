@@ -6,8 +6,9 @@ import type { MissionDebrief, MissionSession, ThreatStage, Vector2 } from "../do
 import type { GameAction } from "../game/gameReducer";
 import type { SimulationSpeed } from "../game/useSimulationSpeed";
 import { useI18n } from "../i18n/I18n";
+import { F35Mark } from "./F35Silhouette";
 import { TerminalTopbar } from "./TerminalTopbar";
-import type { MapOverlay } from "./mapOverlay";
+import type { FleetModel, MapOverlay } from "./mapOverlay";
 import type { MapElementSelection } from "./mapSelection";
 import { MissionWorkspace, type FlightTelemetry } from "./workspaces/MissionWorkspace";
 
@@ -29,7 +30,7 @@ export interface FleetTacticalView {
 }
 
 export function FleetTerminal({ chapter, subtitle, seed, onReset, running, simulation, view, network, onTutorial }: {
-  chapter: string;
+  chapter: FleetModel;
   subtitle: string;
   seed: string;
   onReset: (seed: string) => void;
@@ -45,7 +46,7 @@ export function FleetTerminal({ chapter, subtitle, seed, onReset, running, simul
   const { volume, setVolume } = useGameAudio(view?.debrief || view?.onClosePreview ? undefined : view?.mission, view?.alarmStage);
   return <main className="app-shell">
     <TerminalTopbar title={chapter + t(" 战术指挥系统", " TACTICAL COMMAND SYSTEM")} subtitle={subtitle}
-      mark={<div className="brand-mark fleet-brand" aria-hidden="true">{chapter}</div>}
+      mark={<F35Mark model={chapter} />}
       seedInput={seedInput} onSeedInput={setSeedInput} volume={volume} onVolume={setVolume}
       disableInitialize={running} onInitialize={() => onReset(seedInput.trim().slice(0, 36))}
       onTutorial={onTutorial} simulation={running ? simulation : undefined}
