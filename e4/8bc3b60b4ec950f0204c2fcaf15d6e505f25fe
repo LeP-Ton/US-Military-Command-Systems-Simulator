@@ -1,0 +1,19 @@
+.agentdocs/workflow/REQ-20261224141722-机型性能与载弹量/20261224154649-F35A载弹量模拟评估.md
+  s_092956ecf3250d::t_624fb29bb01715 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "e48bc3b60b4ec950f0204c2fcaf15d6e505f25fe",
+  "prompts": {},
+  "sessions": {
+    "s_092956ecf3250d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a671-7b52-7470-8369-263cfce55e5c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "liaopengtaolpt_v <liaopengtaolpt_v@didiglobal.com>"
+    }
+  }
+}
