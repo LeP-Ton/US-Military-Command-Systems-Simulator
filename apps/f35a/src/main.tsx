@@ -49,7 +49,7 @@ function App() {
   let view: FleetTacticalView | undefined;
   if (op) {
     const frame = op.frames.find(({ id }) => id === aircraftId) ?? op.frames[0];
-    const tactical = frame.flight ?? createSortie(planFor(op, frame));
+    const tactical = frame.flight ?? createSortie(planFor(op, frame), "F35A");
     const targets = objectiveView(op);
     const target = targets.find(({ id }) => id === (frame.target ?? selectedObjective(op, frame)?.id)) ?? targets[0];
     const recovery = baseArea(home);
@@ -65,7 +65,7 @@ function App() {
       overlay: {
         aircraftLabel: "F-35A", baseLabel: t("回收基地", "RECOVERY BASE"), selectedAircraftId: frame.id,
         aircraft: op.frames.filter(({ phase }) => phase !== "lost").map((item) => ({
-          id: item.id, active: Boolean(item.flight), state: item.flight?.aircraft ?? item.parked ?? createSortie(planFor(op, item)).aircraft,
+          id: item.id, active: Boolean(item.flight), state: item.flight?.aircraft ?? item.parked ?? createSortie(planFor(op, item), "F35A").aircraft,
         })),
         targets: targets.map((item) => ({ ...item, label: item.id + " · " + op.integrity[item.id] + "/" + item.integrity })),
         bases: [{ id: "home", label: t("主基地", "HOME BASE"), area: recovery, available: true }],
@@ -108,7 +108,7 @@ function App() {
                 const repeat = event.currentTarget.checked;
                 setState((current) => updateOrder(current, frame.id, { repeat }));
               }} />{running ? t("整备后继续出动", "RELAUNCH AFTER SERVICE") : t("编入出动机群", "INCLUDE IN FLIGHT")}</label>
-            <label>{t("下一轮目标", "NEXT OBJECTIVE")}<select value={frame.order.target} disabled={op.status === "recalling"}
+            <label>{running ? t("下一轮首目标", "NEXT SORTIE · PRIMARY") : t("首目标", "PRIMARY OBJECTIVE")}<select value={frame.order.target} disabled={op.status === "recalling"}
               onChange={(event) => {
                 const targetId = event.currentTarget.value;
                 setState((current) => updateOrder(current, frame.id, { target: targetId }));
@@ -116,7 +116,20 @@ function App() {
               <option value="">{t("分配剩余目标", "ASSIGN REMAINING")}</option>
               {targets.map((item) => <option key={item.id} value={item.id} disabled={item.destroyed}>{item.id} · {label(item.title)}</option>)}
             </select></label>
+            <label>{running ? t("下一轮第二目标", "NEXT SORTIE · SECONDARY") : t("第二目标", "SECONDARY OBJECTIVE")}
+              <select value={frame.order.secondary ?? ""} disabled={op.status === "recalling"}
+                onChange={(event) => {
+                  const secondary = event.currentTarget.value || undefined;
+                  setState((current) => updateOrder(current, frame.id, { secondary }));
+                }}>
+                <option value="">{t("仅攻击首目标", "PRIMARY ONLY")}</option>
+                {targets.map((item) => <option key={item.id} value={item.id} disabled={item.destroyed || item.id === frame.order.target}>
+                  {item.id} · {label(item.title)}
+                </option>)}
+              </select>
+            </label>
           </div>}
+          {frame.target && <p className="hint">{t("本轮待攻击", "CURRENT TASKS")} {[frame.target, frame.secondary].filter(Boolean).join(" · ")}</p>}
           {running && op.status === "running" && !op.frames.some((item) => item.flight || (item.phase === "servicing" && item.order.repeat)) &&
             <p className="hint">{t("等待出动指令。可以重新分配目标或启用待命飞机。", "Awaiting orders. Assign a new objective or activate a standby aircraft.")}</p>}
           <p className="hint">{t("整备席位", "SERVICE BAYS")} {op.frames.filter(({ phase }) => phase === "servicing").length}/{state.bays}</p>

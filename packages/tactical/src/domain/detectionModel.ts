@@ -1,3 +1,4 @@
+import { aircraftProfiles } from "../config/aircraftProfiles";
 import { gameConfig } from "../config/gameConfig";
 import type { AircraftState, RadarState, TerrainZone, WeatherCell } from "./types";
 import { radarTypeProfiles } from "./radarTypes";
@@ -72,6 +73,7 @@ export function calculateDetectionFactors(
   const probability = Math.min(
     0.95,
     gameConfig.radar.baseDetectionProbability * profile.detectionProbabilityMultiplier
+      * aircraftProfiles[aircraft.model].detectability
       * distanceFactor * aspectFactor * terrainFactor * weatherFactor * beamFactor,
   );
 

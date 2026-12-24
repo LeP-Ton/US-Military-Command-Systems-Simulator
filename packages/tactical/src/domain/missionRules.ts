@@ -1,13 +1,16 @@
-import type { ExtractionArea, MissionSession, Vector2 } from "./types";
+import type { AircraftState, ExtractionArea, MissionSession, MissionTarget, Vector2 } from "./types";
 
 export function distanceBetween(first: Vector2, second: Vector2): number {
   return Math.hypot(first.x - second.x, first.y - second.y);
 }
 
 export function canAttackTarget(mission: MissionSession): boolean {
-  return !mission.target.destroyed
-    && mission.status === "RUNNING"
-    && distanceBetween(mission.aircraft.position, mission.target.position) <= mission.target.attackRadius;
+  return mission.status === "RUNNING" && canStrike(mission.aircraft, mission.target);
+}
+
+export function canStrike(aircraft: AircraftState, target: MissionTarget): boolean {
+  return aircraft.payloadRemaining > 0 && !target.destroyed
+    && distanceBetween(aircraft.position, target.position) <= target.attackRadius;
 }
 
 export function isInsideExtraction(position: Vector2, area: ExtractionArea): boolean {

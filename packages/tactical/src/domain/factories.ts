@@ -1,4 +1,6 @@
 import { gameConfig } from "../config/gameConfig";
+import type { AircraftModel } from "../config/aircraftProfiles";
+import { createAircraft } from "./aircraft";
 import { createBeliefMap } from "./beliefMap";
 import { generateMissionContent } from "../procedural/missionGenerator";
 import { generateCampaign } from "../procedural/campaignGenerator";
@@ -9,7 +11,7 @@ import { advanceWeather } from "./weatherSystem";
 import { ensureTargetFireControlCoverage } from "./targetDefense";
 import type { GameEvent, GameEventType, MissionSession, RunState } from "./types";
 
-export function createMission(seed: string): MissionSession {
+export function createMission(seed: string, model: AircraftModel = "F117"): MissionSession {
   const generated = generateMissionContent(seed);
   const target = {
     id: "COMMAND-BUNKER",
@@ -23,13 +25,7 @@ export function createMission(seed: string): MissionSession {
     seed: `${seed}-M01`,
     status: "PLANNING",
     elapsedMs: 0,
-    aircraft: {
-      position: { ...insertionPoint },
-      headingDegrees: 0,
-      speed: gameConfig.aircraft.speed,
-      fuelRemaining: gameConfig.aircraft.fuelCapacityDistance,
-      fuelCapacity: gameConfig.aircraft.fuelCapacityDistance,
-    },
+    aircraft: createAircraft(model, insertionPoint),
     route: createInitialRoute(),
     terrain: generated.terrain,
     weather: advanceWeather(generated.weather, 0),

@@ -1,4 +1,5 @@
 import { gameConfig } from "../config/gameConfig";
+import { restoreAircraft } from "../domain/aircraft";
 import { syncEventSequenceFromRun } from "../domain/factories";
 import { campaignBalance } from "../domain/campaignBalance";
 import type { MissionDebrief, MissionSession, RunState } from "../domain/types";
@@ -55,6 +56,7 @@ function restoreMissionCompatibility(mission: MissionSession, scanRateModifier: 
   };
   return {
     ...currentMission,
+    aircraft: restoreAircraft(mission.aircraft, "F117", mission.target.destroyed),
     // 尚未出动的规划任务同步当前攻击区尺寸；执行中、结果与复盘继续保留当时规则。
     target: mission.status === "PLANNING"
       ? { ...currentMission.target, attackRadius: gameConfig.mission.attackRadius }

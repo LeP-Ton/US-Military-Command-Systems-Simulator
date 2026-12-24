@@ -83,6 +83,9 @@ describe("F-35B 前进基地战役", () => {
     const [target] = missionFor("east-link").objectives;
     const launched = dispatch(plan, "B-02", "E2", "rear");
     const halfway = advance(launched, (state) => healthOf(state, "east-link", target) === 1);
+    expect(halfway.frames[1].flight?.sortie.aircraft).toMatchObject({
+      model: "F35B", fuelCapacity: 1950, payloadRemaining: 0,
+    });
     const aborted = settle(endAction(halfway));
     expect(aborted.result?.success).toBe(false);
     expect(healthOf(aborted, "east-link", target)).toBe(1);
@@ -90,8 +93,8 @@ describe("F-35B 前进基地战役", () => {
     expect(available(aborted, "final")).toBe(false);
   });
 
-  it("基于同一条前进保障线完成两区终局目标", () => {
-    let state = start(linkEast(), "final");
+  it("基于同一条前进保障线跨时段完成两区终局目标", () => {
+    let state = start(scheduleDelivery(linkEast(), "east"), "final");
     for (let i = 0; i < 4500 && state.action; i += 1) {
       const mission = missionFor("final");
       for (const frame of state.frames) {
@@ -102,8 +105,29 @@ describe("F-35B 前进基地战役", () => {
       }
       state = tick(state, 0.25);
     }
+    // 新巡航速度改变默认航线的遭遇时刻，下一时段用已到货的保障包继续未完成的目标。
+    expect(state.integrity.final).toEqual({ F1: 0, F2: 1, F3: 0 });
+    expect(state.bases.east.stock).toBe(1);
+    const next = advance(start(state, "final"), (current) => current.frames[0].phase === "ready");
+    state = settle(dispatch(next, "B-01", "F2", "east"));
     expect(campaignStatus(state)).toBe("won");
     expect(state.result).toMatchObject({ mission: "final", success: true });
+  });
+
+  it("二版在空存档保留原航程和已用弹药，恢复后不重复攻击", () => {
+    const active = dispatch(start(freshCampaign(), "east-open"), "B-01", "E1", "rear");
+    const [first, ...others] = active.frames;
+    const { model: _model, payloadRemaining: _payload, ...aircraft } = first.flight!.sortie.aircraft;
+    const sortie = {
+      ...first.flight!.sortie, fired: true,
+      aircraft: { ...aircraft, fuelCapacity: 2000, fuelRemaining: 900, position: missionFor("east-open").objectives[0].point },
+    };
+    const frames = [{ ...first, phase: "returning", flight: { ...first.flight, sortie } }, ...others];
+    const state = restoreCampaign({ ...active, frames }, 2)!;
+    expect(state.frames[0].flight?.sortie.aircraft).toMatchObject({
+      model: "F35B", fuelRemaining: 900, fuelCapacity: 2000, payloadRemaining: 0,
+    });
+    expect(tick(state).integrity).toEqual({});
   });
 
   it("迁移旧的跨基地回收航段并保留原有库存和预约", () => {

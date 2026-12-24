@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { aircraftProfiles, type AircraftProfile } from "../config/aircraftProfiles";
 import { calculateDetectionFactors } from "./detectionModel";
 import { createRadarOperatorState } from "./radarOperatorAI";
 import type { AircraftState, RadarState, TerrainZone, WeatherCell } from "./types";
@@ -9,7 +10,7 @@ const radar: RadarState = {
   operator: createRadarOperatorState(),
 };
 const aircraft: AircraftState = {
-  position: { x: 100, y: 0 }, headingDegrees: 0, speed: 70, fuelRemaining: 2000, fuelCapacity: 2000,
+  position: { x: 100, y: 0 }, headingDegrees: 0, speed: 70, fuelRemaining: 2000, fuelCapacity: 2000, model: "F117", payloadRemaining: 1,
 };
 
 describe("雷达探测模型", () => {
@@ -18,6 +19,20 @@ describe("雷达探测模型", () => {
     const sideOn = calculateDetectionFactors(radar, aircraft, [], []);
     expect(sideOn.aspect).toBeGreaterThan(noseOn.aspect);
     expect(sideOn.probability).toBeGreaterThan(noseOn.probability);
+  });
+
+  it("机型系数只修正概率，保留原来的朝向曲线", () => {
+    const original = calculateDetectionFactors(radar, aircraft, [], []);
+    const profile: AircraftProfile = aircraftProfiles.F117;
+    const previous = profile.detectability;
+    try {
+      profile.detectability = 0.5;
+      const adjusted = calculateDetectionFactors(radar, aircraft, [], []);
+      expect(adjusted.aspect).toBeCloseTo(1.3);
+      expect(adjusted.probability).toBeCloseTo(original.probability / 2);
+    } finally {
+      profile.detectability = previous;
+    }
   });
 
   it("地形遮蔽降低探测概率", () => {

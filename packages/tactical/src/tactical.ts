@@ -1,3 +1,5 @@
+export * from "./config/aircraftProfiles";
+export { restoreAircraft } from "./domain/aircraft";
 export { gameConfig } from "./config/gameConfig";
 export type * from "./domain/types";
 export type { GameAction } from "./game/gameReducer";

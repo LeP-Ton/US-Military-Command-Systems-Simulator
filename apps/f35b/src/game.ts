@@ -1,6 +1,7 @@
 import type { Caption } from "@usaf/sim-core";
 import {
-  createFleetBattlefield, createFlightPlan, createSortie, editFlightPlan, gameConfig, legacyPosition, sectorPoint, stepFleet, updateRecovery,
+  createFleetBattlefield, createFlightPlan, createSortie, editFlightPlan, gameConfig, legacyPosition,
+  restoreAircraft, restoreSortie, sectorPoint, stepFleet, updateRecovery,
 } from "@usaf/tactical";
 import type { AircraftState, GameAction, MissionSession, RouteState, Sortie, Vector2 } from "@usaf/tactical";
 
@@ -240,7 +241,7 @@ function clearObjectives(state: State, mission: Mission): boolean {
 }
 
 export function battlefieldFor(seed: string, id: MissionId) {
-  return createFleetBattlefield([seed, "B", id].join(":"));
+  return createFleetBattlefield([seed, "B", id].join(":"), "F35B");
 }
 
 export function objectiveView(state: State, mission: MissionId) {
@@ -316,7 +317,7 @@ export function dispatch(state: State, id: string, objectiveId: string, recovery
   if (!target && (recovery === frame.base || !state.bases[recovery].active)) return state;
 
   const flight: Flight = {
-    sortie: createSortie(route ?? createFlightPlan(sites[frame.base].point, target?.point, sites[recovery].point)),
+    sortie: createSortie(route ?? createFlightPlan(sites[frame.base].point, target?.point, sites[recovery].point), "F35B"),
     origin: frame.base,
     recovery,
     fallback: state.bases[recovery].active ? undefined : frame.base,
@@ -484,15 +485,15 @@ export function tick(state: State, dt = 0.05): State {
   const battle = stepFleet(active.battlefield, next.frames.flatMap((frame) => !frame.flight ? [] : [{
     id: frame.id,
     sortie: frame.flight.sortie,
-    target: objectives.find((objective) => objective.id === frame.flight?.objective),
+    targets: objectives.filter((objective) => objective.id === frame.flight?.objective),
   }]), dt);
   next = { ...next, action: { ...active, battlefield: battle.field } };
 
-  for (const { id, hit, lost, recovered, sortie } of battle.sorties) {
+  for (const { id, hitTargetId, lost, recovered, sortie } of battle.sorties) {
     const frame = next.frames.find((item) => item.id === id)!;
     const flight = { ...frame.flight!, sortie };
-    const target = objectives.find((objective) => objective.id === flight.objective);
-    if (hit && target) {
+    const target = objectives.find((objective) => objective.id === hitTargetId);
+    if (target) {
       const health = Math.max(0, healthOf(next, mission.id, target) - 1);
       next = report({
         ...next,
@@ -505,7 +506,7 @@ export function tick(state: State, dt = 0.05): State {
     } else if (recovered) {
       next = recoverFrame(next, frame, flight);
     } else {
-      next = applyFlight(next, id, { flight, phase: sortie.fired ? "returning" : frame.phase });
+      next = applyFlight(next, id, { flight, phase: hitTargetId ? "returning" : frame.phase });
     }
   }
 
@@ -540,9 +541,21 @@ export function restoreCampaign(value: unknown, version: number): State | undefi
   const savedDeployment = state.deployment;
   const deployment = savedDeployment?.drafts && missions.some((mission) => mission.id === savedDeployment.mission) &&
     state.frames.some((frame) => frame.id === savedDeployment.aircraftId) ? savedDeployment : undefined;
-  const restored = { ...state, deployment };
+  const restored = {
+    ...state, deployment,
+    frames: state.frames.map((frame) => ({
+      ...frame,
+      parked: frame.parked && restoreAircraft(frame.parked, "F35B", true),
+      flight: version === 2 && frame.flight
+        ? { ...frame.flight, sortie: restoreSortie(frame.flight.sortie, "F35B") }
+        : frame.flight,
+    })),
+  };
   if (!action) return { ...restored, action: null };
-  if (version === 2 && action.battlefield) return { ...restored, deployment: deploymentFor(restored, action.mission) };
+  if (version === 2 && action.battlefield) {
+    const battlefield = { ...action.battlefield, aircraft: restoreAircraft(action.battlefield.aircraft, "F35B", false) };
+    return { ...restored, action: { ...action, battlefield }, deployment: deploymentFor(restored, action.mission) };
+  }
   if (version !== 1) return undefined;
   // 保留战果、据点库存和回收预约，旧航段进度转换为共享地图的当前位置。
   return { ...restored,
@@ -553,14 +566,10 @@ export function restoreCampaign(value: unknown, version: number): State | undefi
       if (!flight?.leg) return { ...frame, remaining: frame.remaining * 8, queuedAt: frame.queuedAt * 20, flight: undefined };
       const { leg, ...order } = flight;
       const target = frame.phase === "outbound" ? missionFor(action.mission).objectives.find(({ id }) => id === order.objective)?.point : undefined;
-      return { ...frame, flight: {
-        ...order,
-        sortie: {
-          ...createSortie(createFlightPlan(legacyPosition(leg), target, sites[order.recovery].point)),
-          elapsedMs: undefined,
-          fired: frame.phase === "returning" && Boolean(order.objective),
-        },
-      } };
+      const sortie = createSortie(createFlightPlan(legacyPosition(leg), target, sites[order.recovery].point), "F35B");
+      sortie.elapsedMs = undefined;
+      if (frame.phase === "returning" && order.objective) sortie.aircraft.payloadRemaining = 0;
+      return { ...frame, flight: { ...order, sortie } };
     }),
   };
 }

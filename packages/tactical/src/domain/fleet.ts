@@ -1,8 +1,10 @@
 import { gameConfig } from "../config/gameConfig";
+import type { AircraftModel } from "../config/aircraftProfiles";
+import { createAircraft, restoreAircraft } from "./aircraft";
 import { advanceBattlefield, advanceFlight } from "./battlefield";
 import { advanceEngagement, createEngagementState } from "./engagementSystem";
 import { createGameEvent, createMission } from "./factories";
-import { distanceBetween } from "./missionRules";
+import { canStrike } from "./missionRules";
 import { clampToWorld, moveWaypoint, removeWaypoint, reorderWaypoint } from "./route";
 import type { AircraftState, EngagementState, GameEvent, MissionSession, MissionTarget, RadarState, RouteState, Vector2, Waypoint } from "./types";
 import type { GameAction } from "../game/gameReducer";
@@ -11,18 +13,17 @@ export interface Sortie {
   aircraft: AircraftState;
   route: RouteState;
   engagement: EngagementState;
-  fired: boolean;
   elapsedMs?: number;
 }
 
 interface SortieInput {
   id: string;
   sortie: Sortie;
-  target?: MissionTarget;
+  targets?: readonly MissionTarget[];
 }
 
 export interface SortieUpdate extends SortieInput {
-  hit: boolean;
+  hitTargetId?: string;
   recovered: boolean;
   lost: boolean;
 }
@@ -32,32 +33,36 @@ export const sectorPoint = (x: number, y: number): Vector2 => ({
   y: y * gameConfig.world.height / 100,
 });
 
-export function createFleetBattlefield(seed: string): MissionSession {
-  const field = createMission(seed);
+export function createFleetBattlefield(seed: string, model: AircraftModel): MissionSession {
+  const field = createMission(seed, model);
   // 机队反复飞越同一区域；首版按较低扫描强度校准连续出动的容错。
   return { ...field, radarScanRateModifier: 0.7 };
 }
 
-export function createFlightPlan(origin: Vector2, objective: Vector2 | undefined, recovery: Vector2): RouteState {
+export function createFlightPlan(origin: Vector2, objective: Vector2 | undefined, recovery: Vector2, secondary?: Vector2): RouteState {
   const start: Waypoint = { id: "insertion", kind: "INSERTION", status: "LOCKED", position: { ...origin } };
   const end: Waypoint = { id: "recovery", kind: "RECOVERY", status: "LOCKED", position: { ...recovery } };
   const waypoints: Waypoint[] = objective
     ? [start, { id: "objective", kind: "NAVIGATION", status: "PENDING", position: { ...objective } }, end]
     : [start, end];
+  if (secondary) waypoints.splice(-1, 0, {
+    id: "secondary", kind: "NAVIGATION", status: "PENDING", position: { ...secondary },
+  });
   return { activeWaypointIndex: 1, waypoints };
 }
 
-export function createSortie(route: RouteState, position = route.waypoints[0].position): Sortie {
+export function createSortie(route: RouteState, model: AircraftModel): Sortie {
   return {
-    aircraft: {
-      position: { ...position }, headingDegrees: 0, speed: gameConfig.aircraft.speed,
-      fuelRemaining: gameConfig.aircraft.fuelCapacityDistance, fuelCapacity: gameConfig.aircraft.fuelCapacityDistance,
-    },
+    aircraft: createAircraft(model, route.waypoints[0].position),
     route,
     engagement: createEngagementState(),
-    fired: false,
     elapsedMs: 0,
   };
+}
+
+export function restoreSortie(saved: Sortie, model: AircraftModel): Sortie {
+  const { fired, ...sortie } = saved as Sortie & { fired?: boolean };
+  return { ...sortie, aircraft: restoreAircraft(sortie.aircraft, model, Boolean(fired)) };
 }
 
 export function updateRecovery(sortie: Sortie, position: Vector2, recall = false): Sortie {
@@ -123,33 +128,32 @@ export function projectIntel(mission: MissionSession, quality: (radar: RadarStat
 export function stepFleet(field: MissionSession, inputs: readonly SortieInput[], dt: number) {
   const motions = inputs.map((input) => {
     const { aircraft, route } = advanceFlight(input.sortie.aircraft, input.sortie.route, field.weather, dt);
-    const target = input.target;
-    const hit = Boolean(target && !target.destroyed && !input.sortie.fired &&
-      distanceBetween(aircraft.position, target.position) <= target.attackRadius);
+    // 只处理本架次尚未完成的指令，允许玩家调整航点顺序。
+    const hitTargetId = input.targets?.find((target) => canStrike(aircraft, target))?.id;
     const elapsedMs = input.sortie.elapsedMs;
     return {
       ...input,
       // 旧版在空存档缺少单机出动时刻，保留未知直到下一轮出动。
       sortie: { ...input.sortie, aircraft, route, elapsedMs: elapsedMs === undefined ? undefined : elapsedMs + dt * 1000 },
-      hit,
+      hitTargetId,
     };
   });
   const battlefield = advanceBattlefield(
     field, motions.map(({ id, sortie }) => ({ aircraft: sortie.aircraft, aircraftId: id })),
-    motions.filter((motion) => motion.hit).length, dt,
+    motions.filter((motion) => motion.hitTargetId).length, dt,
   );
   const events: GameEvent[] = [];
   const event = (type: GameEvent["type"], aircraftId: string, data = {}) => {
     events.push(createGameEvent(battlefield.mission, type, data, aircraftId));
   };
   const sorties = motions.map((motion): SortieUpdate => {
-    const { id, sortie, hit, target } = motion;
+    const { id, sortie, hitTargetId } = motion;
     const evidence = battlefield.contacts.filter(({ aircraftId }) => aircraftId === id);
     const engagement = advanceEngagement(sortie.engagement, evidence, dt, field.commanderCoordinationModifier);
     const atRecovery = Boolean(sortie.route.waypoints.at(-1)?.kind === "RECOVERY" &&
       sortie.route.activeWaypointIndex === sortie.route.waypoints.length);
     const exhausted = sortie.aircraft.fuelRemaining <= 0 && !atRecovery;
-    if (hit) event("ATTACK", id, { targetId: target?.id });
+    if (hitTargetId) event("ATTACK", id, { targetId: hitTargetId });
     if (engagement.state.stage !== sortie.engagement.stage) event("THREAT_STAGE_CHANGED", id, { to: engagement.state.stage });
     if (engagement.missileLaunched) event("MISSILE_LAUNCHED", id);
     if (engagement.missileDefeated) event("MISSILE_DEFEATED", id);
@@ -157,7 +161,10 @@ export function stepFleet(field: MissionSession, inputs: readonly SortieInput[],
     if (exhausted) event("FUEL_EXHAUSTED", id);
     return {
       ...motion, recovered: atRecovery && !engagement.aircraftHit, lost: exhausted || engagement.aircraftHit,
-      sortie: { ...sortie, fired: sortie.fired || hit, engagement: engagement.state },
+      sortie: {
+        ...sortie, engagement: engagement.state,
+        aircraft: hitTargetId ? { ...sortie.aircraft, payloadRemaining: sortie.aircraft.payloadRemaining - 1 } : sortie.aircraft,
+      },
     };
   });
   return {

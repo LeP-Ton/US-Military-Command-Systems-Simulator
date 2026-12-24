@@ -7,7 +7,7 @@ const aircraft: AircraftState = {
   headingDegrees: 0,
   speed: 100,
   fuelRemaining: 2000,
-  fuelCapacity: 2000,
+  fuelCapacity: 2000, model: "F117", payloadRemaining: 1,
 };
 
 const route: RouteState = {

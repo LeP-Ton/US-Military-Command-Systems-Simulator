@@ -1,3 +1,5 @@
+import type { AircraftModel } from "../config/aircraftProfiles";
+
 export interface Vector2 {
   x: number;
   y: number;
@@ -55,11 +57,14 @@ export interface RouteState {
 }
 
 export interface AircraftState {
+  model: AircraftModel;
+  payloadRemaining: number;
   position: Vector2;
   headingDegrees: number;
   speed: number;
   /** 剩余可飞行距离，单位与地图坐标一致。 */
   fuelRemaining: number;
+  /** 本架次起飞时的满油航程，沿用旧存档字段名。 */
   fuelCapacity: number;
 }
 

@@ -104,7 +104,7 @@ function App() {
     const destination = frame.flight?.recovery ?? recovery ?? frame.base;
     const defaultRoute = createFlightPlan(sites[frame.base].point, designated?.point, sites[destination].point);
     const planned = draft?.route ?? defaultRoute;
-    const sortie = frame.flight?.sortie ?? createSortie(planned);
+    const sortie = frame.flight?.sortie ?? createSortie(planned, "F35B");
     const canDispatch = !result && !action?.ending && frame.phase === "ready" && !frame.flight && targetAvailable && recoveryAvailableNow;
     const editable = !result && !action?.ending && (Boolean(frame.flight) || canDispatch);
     const scaleClock = action ? Math.ceil(secondsLeft(action)) : undefined;
@@ -122,7 +122,7 @@ function App() {
         aircraftLabel: "F-35B", baseLabel: t("起降基地", "AIR BASE"), selectedAircraftId: frame.id,
         aircraft: state.frames.filter(({ phase }) => phase !== "lost").map((item) => ({
           id: item.id, active: Boolean(item.flight),
-          state: item.flight?.sortie.aircraft ?? item.parked ?? createSortie(createFlightPlan(sites[item.base].point, undefined, sites[item.base].point)).aircraft,
+          state: item.flight?.sortie.aircraft ?? item.parked ?? createSortie(createFlightPlan(sites[item.base].point, undefined, sites[item.base].point), "F35B").aircraft,
         })),
         bases: baseIds.map((id) => ({
           id, label: id === "rear" ? t("后方", "MAIN") : id === "east" ? t("东基地", "EAST") : t("西基地", "WEST"),

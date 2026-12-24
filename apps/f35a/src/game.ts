@@ -1,6 +1,7 @@
 import type { Caption } from "@usaf/sim-core";
 import {
-  createFleetBattlefield, createFlightPlan, createSortie, editFlightPlan, gameConfig, legacyPosition, sectorPoint, stepFleet, updateRecovery,
+  createFleetBattlefield, createFlightPlan, createSortie, editFlightPlan, gameConfig, legacyPosition,
+  restoreAircraft, restoreSortie, sectorPoint, stepFleet, updateRecovery,
 } from "@usaf/tactical";
 import type { AircraftState, GameAction, MissionSession, RouteState, Sortie, Vector2 } from "@usaf/tactical";
 
@@ -76,6 +77,7 @@ export const missions: readonly Mission[] = [
 type Phase = "ready" | "outbound" | "returning" | "waiting" | "servicing" | "lost";
 export interface Order {
   target: string;
+  secondary?: string;
   repeat: boolean;
 }
 
@@ -86,8 +88,9 @@ export interface Frame {
   flight?: Sortie;
   parked?: AircraftState;
   lastRoute?: RouteState;
-  plan?: { objectiveId: string; route: RouteState };
+  plan?: { objectiveId: string; secondaryId?: string; route: RouteState };
   target?: string;
+  secondary?: string;
   remaining: number;
   queuedAt: number;
   sorties: number;
@@ -130,7 +133,7 @@ export function available(state: State, id: MissionId): boolean {
 }
 
 function battlefieldFor(seed: string, id: MissionId) {
-  const field = createFleetBattlefield([seed, "A", id].join(":"));
+  const field = createFleetBattlefield([seed, "A", id].join(":"), "F35A");
   return id === "survey" ? { ...field, radarScanRateModifier: 0.55 } : field;
 }
 
@@ -173,7 +176,10 @@ export function updateOrder(state: State, id: FrameId, changes: Partial<Order>):
   if (!current || current.status === "recalling") return state;
   const frames = current.frames.map((frame) => {
     if (frame.id !== id || frame.phase === "lost") return frame;
-    return { ...frame, order: { ...frame.order, ...changes }, plan: changes.target === undefined ? frame.plan : undefined };
+    const order = { ...frame.order, ...changes };
+    if (order.target === order.secondary) order.secondary = undefined;
+    const changePrimary = frame.order.target !== order.target || (order.secondary && frame.plan?.objectiveId === order.secondary);
+    return { ...frame, order, plan: changePrimary ? undefined : frame.plan };
   });
   return { ...state, operation: { ...current, frames } };
 }
@@ -186,8 +192,18 @@ export function objectiveView(op: Operation) {
 
 export function planFor(op: Operation, frame: Frame, objective = selectedObjective(op, frame)) {
   if (frame.flight) return frame.flight.route;
-  if (objective && frame.plan?.objectiveId === objective.id) return frame.plan.route;
-  return createFlightPlan(home, objective?.point, home);
+  const secondary = secondaryObjective(op, frame, objective);
+  if (!objective || frame.plan?.objectiveId !== objective.id) {
+    return createFlightPlan(home, objective?.point, home, secondary?.point);
+  }
+  const { route, secondaryId } = frame.plan;
+  if (secondaryId === secondary?.id) return route;
+  // 改派第二目标或其耐久已被其他飞机预约时，保留玩家编辑过的其余航点。
+  const waypoints = route.waypoints.filter(({ id }) => id !== "secondary");
+  if (secondary) {
+    waypoints.splice(-1, 0, { id: "secondary", kind: "NAVIGATION", status: "PENDING", position: { ...secondary.point } });
+  }
+  return { ...route, waypoints };
 }
 
 export function editRoute(state: State, frameId: FrameId, action: GameAction): State {
@@ -196,14 +212,15 @@ export function editRoute(state: State, frameId: FrameId, action: GameAction): S
   if (!op || !frame || op.status === "recalling" || frame.phase === "lost") return state;
   const route = planFor(op, frame);
   const edited = action.type === "RESET" && !frame.flight
-    ? createFlightPlan(home, selectedObjective(op, frame)?.point, home)
+    ? planFor(op, { ...frame, plan: undefined })
     : editFlightPlan(route, action, Boolean(frame.flight));
   if (route === edited) return state;
   const objective = selectedObjective(op, frame);
   if (!frame.flight && !objective) return state;
+  const secondaryId = secondaryObjective(op, frame, objective)?.id;
   const frames = op.frames.map((item) => item.id !== frameId ? item : item.flight
     ? { ...item, flight: { ...item.flight, route: edited } }
-    : { ...item, plan: { objectiveId: objective!.id, route: edited } });
+    : { ...item, plan: { objectiveId: objective!.id, secondaryId, route: edited } });
   return { ...state, operation: { ...op, frames } };
 }
 
@@ -218,7 +235,7 @@ export function recall(state: State): State {
     ...op,
     status: "recalling",
     frames: op.frames.map((frame) => frame.phase === "outbound" && frame.flight
-      ? { ...frame, phase: "returning", flight: updateRecovery(frame.flight, home, true), target: undefined }
+      ? { ...frame, phase: "returning", flight: updateRecovery(frame.flight, home, true), target: undefined, secondary: undefined }
       : frame),
   };
   log(next, ["取消后续出动，回收在空机群", "Further sorties cancelled. Recovering airborne aircraft."]);
@@ -229,33 +246,47 @@ function clearObjectives(op: Operation): boolean {
   return Object.values(op.integrity).every((integrity) => integrity <= 0);
 }
 
+function inboundCount(op: Operation, id: string) {
+  return op.frames.filter((frame) => frame.phase === "outbound" && (frame.target === id || frame.secondary === id)).length;
+}
+
+function secondaryObjective(op: Operation, frame: Frame, primary?: Objective) {
+  const id = frame.order.secondary;
+  if (!id || !primary || id === primary.id || inboundCount(op, id) >= op.integrity[id]) return undefined;
+  return missionFor(op.mission).objectives.find((target) => target.id === id);
+}
+
 export function selectedObjective(op: Operation, frame: Frame) {
-  const remaining = missionFor(op.mission).objectives.filter((target) =>
-    op.integrity[target.id] > 0 && (!frame.order.target || frame.order.target === target.id),
-  );
-  const availableTargets = remaining.map((target) => ({
-    target,
-    inbound: op.frames.filter((other) => other.phase === "outbound" && other.target === target.id).length,
-  })).filter(({ target, inbound }) => inbound < op.integrity[target.id]);
+  const assigned = frame.order.target;
+  const primary = assigned && op.integrity[assigned] <= 0 ? frame.order.secondary ?? assigned : assigned;
+  const availableTargets = missionFor(op.mission).objectives
+    .filter((target) => op.integrity[target.id] > 0 && (!primary || primary === target.id))
+    .map((target) => ({ target, inbound: inboundCount(op, target.id) }))
+    .filter(({ target, inbound }) => inbound < op.integrity[target.id]);
   const planned = availableTargets.find(({ target }) => target.id === frame.plan?.objectiveId);
   if (planned) return planned.target;
-  if (op.status === "planning" && !frame.order.target && availableTargets.length) {
+  // 自动分配首目标时给手选第二目标留出位置。只剩后者时仍可单独出动。
+  const others = availableTargets.filter(({ target }) => target.id !== frame.order.secondary);
+  const candidates = others.length ? others : availableTargets;
+  if (op.status === "planning" && !frame.order.target && candidates.length) {
     const order = op.frames.filter((item) => item.order.repeat).findIndex(({ id }) => id === frame.id);
-    return availableTargets[Math.max(0, order) % availableTargets.length].target;
+    return candidates[Math.max(0, order) % candidates.length].target;
   }
-  return availableTargets.sort((left, right) => left.inbound - right.inbound)[0]?.target;
+  return candidates.sort((left, right) => left.inbound - right.inbound)[0]?.target;
 }
 
 function launch(op: Operation, frame: Frame): Frame {
   const target = selectedObjective(op, frame);
   if (!target) return frame;
-  log(op, [frame.id + " 已离场 → " + target.id, frame.id + " airborne → " + target.id]);
+  const secondary = secondaryObjective(op, frame, target)?.id;
+  const assignments = secondary ? target.id + " → " + secondary : target.id;
+  log(op, [frame.id + " 已离场 → " + assignments, frame.id + " airborne → " + assignments]);
   return {
     ...frame,
     phase: "outbound",
     parked: undefined,
-    target: target.id,
-    flight: createSortie(planFor(op, frame, target)),
+    target: target.id, secondary,
+    flight: createSortie(planFor(op, frame, target), "F35A"),
     sorties: frame.sorties + 1,
   };
 }
@@ -291,7 +322,7 @@ export function tick(state: State, dt = 0.05): State {
     return [{
       id: frame.id,
       sortie: frame.flight,
-      target: targets.find((target) => target.id === frame.target),
+      targets: targets.filter(({ id }) => frame.phase === "outbound" && (frame.target === id || frame.secondary === id)),
     }];
   }), dt);
   op.battlefield = battle.field;
@@ -301,24 +332,27 @@ export function tick(state: State, dt = 0.05): State {
     }
     const update = battle.sorties.find((item) => item.id === frame.id);
     if (!update) return frame;
-    if (update.hit && frame.target && op.integrity[frame.target] > 0) {
-      op.integrity[frame.target] -= 1;
-      log(op, [frame.target + " 剩余耐久 " + op.integrity[frame.target], frame.target + " integrity " + op.integrity[frame.target]]);
+    const hit = update.hitTargetId;
+    if (hit && op.integrity[hit] > 0) {
+      op.integrity[hit] -= 1;
+      log(op, [hit + " 剩余耐久 " + op.integrity[hit], hit + " integrity " + op.integrity[hit]]);
     }
+    // 已命中的目标立即移出本架次，即使仍在攻击区内也不会连续投弹。
+    const [target, secondary] = [frame.target, frame.secondary].filter((id) => id && id !== hit && op.integrity[id] > 0);
     if (update.lost) {
       log(op, [frame.id + " 损失", frame.id + " lost"]);
-      return { ...frame, phase: "lost", flight: undefined, parked: update.sortie.aircraft, lastRoute: update.sortie.route, target: undefined };
+      return { ...frame, phase: "lost", flight: undefined, parked: update.sortie.aircraft, lastRoute: update.sortie.route, target: undefined, secondary: undefined };
     }
     if (update.recovered) {
       op.recoveries += 1;
       log(op, [frame.id + " 已返航，进入整备队列", frame.id + " recovered and queued for service"]);
-      const missed = frame.target && op.integrity[frame.target] > 0 && !update.sortie.fired;
+      const missed = Boolean(target);
       return {
-        ...frame, phase: "waiting", flight: undefined, parked: update.sortie.aircraft, lastRoute: update.sortie.route, target: undefined, queuedAt: op.tick,
+        ...frame, phase: "waiting", flight: undefined, parked: update.sortie.aircraft, lastRoute: update.sortie.route, target: undefined, secondary: undefined, queuedAt: op.tick,
         order: missed ? { ...frame.order, repeat: false } : frame.order,
       };
     }
-    return { ...frame, phase: update.sortie.fired ? "returning" : frame.phase, flight: update.sortie };
+    return { ...frame, target, secondary, phase: target ? "outbound" : "returning", flight: update.sortie };
   });
 
   if (op.frames.every((frame) => frame.phase === "lost")) return finish(state, op);
@@ -340,6 +374,19 @@ export function tick(state: State, dt = 0.05): State {
   return { ...state, operation: op };
 }
 
+function restoreOperation(op: Operation): Operation {
+  return {
+    ...op,
+    battlefield: { ...op.battlefield, aircraft: restoreAircraft(op.battlefield.aircraft, "F35A", false) },
+    frames: op.frames.map((frame) => ({
+      ...frame,
+      target: frame.phase === "outbound" ? frame.target : undefined,
+      flight: frame.flight && restoreSortie(frame.flight, "F35A"),
+      parked: frame.parked && restoreAircraft(frame.parked, "F35A", true),
+    })),
+  };
+}
+
 type LegacyFrame = Frame & { leg?: Parameters<typeof legacyPosition>[0] };
 
 export function restoreCampaign(value: unknown, version: number): State | undefined {
@@ -348,9 +395,13 @@ export function restoreCampaign(value: unknown, version: number): State | undefi
   if (!Array.isArray(state.completed) || typeof state.seed !== "string" || !Number.isFinite(state.quality) ||
     !Number.isFinite(state.bays) || (state.operation && !Array.isArray(state.operation.frames))) return undefined;
   const op = state.operation;
-  if (!op) return { ...state, operation: null };
+  if (!op) {
+    const result = state.result;
+    return { ...state, operation: null, result: result?.snapshot
+      ? { ...result, snapshot: restoreOperation(result.snapshot) } : result };
+  }
   if (!missions.some((mission) => mission.id === op.mission)) return undefined;
-  if (version === 2 && op.battlefield) return state;
+  if (version === 2 && op.battlefield) return { ...state, operation: restoreOperation(op) };
   if (version !== 1) return undefined;
   // 旧版只有航段进度，现役机从该位置接续原任务，之后由共享战场处理。
   return { ...state, operation: {
@@ -360,13 +411,14 @@ export function restoreCampaign(value: unknown, version: number): State | undefi
       const { leg, ...rest } = frame;
       const origin = leg ? legacyPosition(leg) : home;
       const nextTarget = frame.phase === "outbound" ? missionFor(op.mission).objectives.find((spec) => spec.id === frame.target)?.point : undefined;
+      const flight = leg ? createSortie(createFlightPlan(origin, nextTarget, home), "F35A") : undefined;
+      if (flight) {
+        flight.elapsedMs = undefined;
+        if (frame.phase === "returning") flight.aircraft.payloadRemaining = 0;
+      }
       return {
         ...rest, remaining: frame.remaining * 10, queuedAt: frame.queuedAt * 10,
-        flight: leg ? {
-          ...createSortie(createFlightPlan(origin, nextTarget, home)),
-          elapsedMs: undefined,
-          fired: frame.phase === "returning",
-        } : undefined,
+        target: nextTarget ? frame.target : undefined, flight,
       };
     }),
   } };

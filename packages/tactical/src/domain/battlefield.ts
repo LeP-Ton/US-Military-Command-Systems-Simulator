@@ -1,3 +1,4 @@
+import { aircraftProfiles } from "../config/aircraftProfiles";
 import { gameConfig } from "../config/gameConfig";
 import { advanceCommander } from "./airDefenseCommander";
 import { advanceAutopilot } from "./autopilot";
@@ -14,7 +15,7 @@ export function advanceFlight(
   weather: WeatherCell[],
   deltaSeconds: number,
 ) {
-  const speed = gameConfig.aircraft.speed * getWeatherSpeedFactor(aircraft.position, weather);
+  const speed = aircraftProfiles[aircraft.model].cruiseSpeed * getWeatherSpeedFactor(aircraft.position, weather);
   const fuelLimitedSeconds = speed > 0 ? Math.min(deltaSeconds, aircraft.fuelRemaining / speed) : 0;
   const result = advanceAutopilot({ ...aircraft, speed }, route, fuelLimitedSeconds);
   return {

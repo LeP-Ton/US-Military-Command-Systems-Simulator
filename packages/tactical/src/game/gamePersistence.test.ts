@@ -38,6 +38,20 @@ describe("任务进度保存", () => {
     expect(restored?.currentMission?.route).toEqual(changed.currentMission.route);
   });
 
+  it("旧版投弹后恢复空载，不改变剩余航程", () => {
+    const state = createRun("OLD-PAYLOAD");
+    const mission = state.currentMission!;
+    const { model: _model, payloadRemaining: _payload, ...aircraft } = mission.aircraft;
+    const currentMission = {
+      ...mission, status: "RUNNING", aircraft: { ...aircraft, fuelRemaining: 725 },
+      target: { ...mission.target, destroyed: true },
+    };
+    window.localStorage.setItem(RUN_SAVE_KEY, JSON.stringify({ version: 2, state: { ...state, currentMission } }));
+    expect(loadRunProgress()?.currentMission?.aircraft).toMatchObject({
+      model: "F117", payloadRemaining: 0, fuelRemaining: 725,
+    });
+  });
+
   it("刷新时运行中的任务保持执行状态", () => {
     const state = createRun("SAVE-RUNNING");
     saveRunProgress({
