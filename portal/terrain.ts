@@ -1,4 +1,4 @@
-import type { AircraftModel } from "../packages/tactical/src/config/gameConfig";
+import type { AircraftModel } from "../packages/tactical/src/config/aircraftProfiles";
 
 // 虚构地形与航线共用 940 × 560 坐标。生成一次后直接复用，不参与战役随机数或动画循环。
 export const mapWidth = 940;

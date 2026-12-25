@@ -1,4 +1,5 @@
-import { gameConfig, type AircraftModel } from "../config/gameConfig";
+import { gameConfig } from "../config/gameConfig";
+import { aircraftProfiles, type AircraftModel } from "../config/aircraftProfiles";
 import { advanceBattlefield, advanceFlight } from "./battlefield";
 import { advanceEngagement, createEngagementState } from "./engagementSystem";
 import { appendEvents, createGameEvent, createMission } from "./factories";
@@ -48,10 +49,10 @@ export function createFlightPlan(origin: Vector2, objective: Vector2 | undefined
 }
 
 export function createSortie(route: RouteState, model: AircraftModel, position = route.waypoints[0].position): Sortie {
-  const fuelCapacity = gameConfig.aircraft.fuelCapacityDistance[model];
+  const fuelCapacity = aircraftProfiles[model].maxRange;
   return {
     aircraft: {
-      position: { ...position }, headingDegrees: 0, speed: gameConfig.aircraft.speed[model],
+      position: { ...position }, headingDegrees: 0, speed: aircraftProfiles[model].cruiseSpeed,
       fuelRemaining: fuelCapacity, fuelCapacity,
     },
     route,

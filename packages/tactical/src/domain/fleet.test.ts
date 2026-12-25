@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AircraftModel } from "../config/gameConfig";
+import type { AircraftModel } from "../config/aircraftProfiles";
 import { SeededRandom } from "../core/SeededRandom";
 import { advanceBattlefield, advanceFlight } from "./battlefield";
 import { calculateDetectionFactors } from "./detectionModel";

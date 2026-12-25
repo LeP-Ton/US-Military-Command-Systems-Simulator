@@ -1,4 +1,5 @@
-import { gameConfig, type AircraftModel } from "../config/gameConfig";
+import { gameConfig } from "../config/gameConfig";
+import { aircraftProfiles, type AircraftModel } from "../config/aircraftProfiles";
 import { SeededRandom } from "../core/SeededRandom";
 import { calculateDetectionFactors } from "./detectionModel";
 import type { AircraftState, RadarContact, RadarState, TerrainZone, WeatherCell } from "./types";
@@ -69,7 +70,7 @@ export function advanceRadarTracks(
         const signature = aircraftId === undefined ? "" : `:${aircraftId}`;
         const random = new SeededRandom(`${missionSeed}:${radar.id}:${scanCount}${signature}`);
         // 机型倍率只参与发现判定，接触置信度继续使用基础探测概率。
-        const detectionProbability = factors.probability * gameConfig.aircraft.radarDetectionMultiplier[model];
+        const detectionProbability = factors.probability * aircraftProfiles[model].radarDetectionMultiplier;
         if (random.next() < detectionProbability) {
           const confidence = Math.max(0.12, Math.min(0.96, (factors.probability + 0.28) * profile.contactAccuracyMultiplier));
           const errorRadius = gameConfig.radar.maxErrorRadius

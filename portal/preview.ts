@@ -1,4 +1,4 @@
-import type { AircraftModel } from "../packages/tactical/src/config/gameConfig";
+import type { AircraftModel } from "../packages/tactical/src/config/aircraftProfiles";
 import nighthawk from "../packages/tactical/src/assets/f117-top-silhouette.png";
 import { icon, jetShape } from "./symbols";
 import { mapHeight, mapWidth, terrain } from "./terrain";

@@ -8,12 +8,6 @@ export const gameConfig = {
   aircraft: {
     /** 玩家地图坐标。 */
     insertionPoint: { x: 100, y: 100 },
-    /** 每模拟秒飞行的地图单位，独立于开发环境的时钟倍率。 */
-    speed: { "F-117": 3.6, "F-35A": 4.5, "F-35B": 4.3 },
-    /** 各机型满油后可飞行的地图单位。 */
-    fuelCapacityDistance: { "F-117": 2000, "F-35A": 2600, "F-35B": 2000 },
-    /** 单次雷达发现判定使用的机型倍率。 */
-    radarDetectionMultiplier: { "F-117": 1, "F-35A": 0.9, "F-35B": 1 },
     waypointArrivalRadius: 5,
   },
   loop: {
@@ -108,5 +102,3 @@ export const gameConfig = {
 } as const;
 
 export const simulationStepSeconds = 1 / gameConfig.loop.stepsPerSecond;
-
-export type AircraftModel = keyof typeof gameConfig.aircraft.speed;

@@ -2,6 +2,8 @@
 
 ## 当前需求
 
+[机型性能与载弹量](./workflow/REQ-20261224141722-机型性能与载弹量/README.md)已进入主线适配。涉及机型参数、双目标攻击和旧档迁移时阅读。
+
 系列主页的军种选择、双语入口和[标题四星盾牌](./workflow/REQ-20261221155947-portal-redesign/20261221175509-主页四星盾牌.md)。调整[战术地图和预览动画](./workflow/REQ-20261221155947-portal-redesign/20261221171949-战术地图主页与动态预览.md)、机型资料时阅读[统一 F-117 俯视图](./workflow/REQ-20261221155947-portal-redesign/20261221162517-统一F117俯视图.md)与[需求入口](./workflow/REQ-20261221155947-portal-redesign/README.md)。
 
 F-35A 和 F-35B 的系统标识、战术地图飞机及图例。修改机型剪影、航向旋转和机号布局时阅读[需求入口](./workflow/REQ-20261221154058-f35-silhouettes/README.md)。

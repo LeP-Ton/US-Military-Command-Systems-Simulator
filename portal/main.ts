@@ -1,5 +1,5 @@
 import { groups, levels } from "../apps/catalog.js";
-import { gameConfig, type AircraftModel } from "../packages/tactical/src/config/gameConfig";
+import { aircraftProfiles, type AircraftModel } from "../packages/tactical/src/config/aircraftProfiles";
 import { icon, planform } from "./symbols";
 import insignia from "./art/shield.svg";
 import { showPreview } from "./preview";
@@ -123,7 +123,7 @@ function select(index: number) {
   const stats = root.querySelector("dl")!;
   stats.innerHTML = profile ? `
     <div><dt>${icon("unit")}${t("飞机数量", "Aircraft")}</dt><dd>${pad(profile.aircraft)}</dd></div>
-    <div><dt>${icon("range")}${t("满油航程", "Range")}</dt><dd>${gameConfig.aircraft.fuelCapacityDistance[profile.model]} <small>u</small></dd></div>
+    <div><dt>${icon("range")}${t("满油航程", "Range")}</dt><dd>${aircraftProfiles[profile.model].maxRange} <small>u</small></dd></div>
     <div><dt>${icon("stages")}${t("战役阶段", "Stages")}</dt><dd>${pad(profile.stages)}</dd></div>
   ` : `<div><dt>${group.scope.toUpperCase()}</dt><dd>${group[language]}</dd></div>`;
   const launch = root.querySelector<HTMLAnchorElement>(".launch")!;
