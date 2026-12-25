@@ -1,0 +1,41 @@
+packages/fleet/src/management.test.ts
+  s_4a39f47d5f0b1e::t_66987e32d69d14 3,7-15
+scripts/compare-campaigns.mjs
+  s_4a39f47d5f0b1e::t_b8ae80ce292e48 14-19,62-63,70,149-150,153-156,199-204,216-239,244-245,248,262-267,275-277,282
+apps/usaf/f35a/tactical-command-v2/src/persistence.ts
+  s_4a39f47d5f0b1e::t_ee6705b5160904 10-14,16-17,20
+README.md
+  s_4a39f47d5f0b1e::t_a4376d862634d2 71
+scripts/summarize-rosters.py
+  s_4a39f47d5f0b1e::t_72b6532db64b01 1-138
+packages/fleet/src/management.ts
+  s_4a39f47d5f0b1e::t_60657ece2a681e 41-48
+apps/usaf/f35a/tactical-command-v2/src/game.ts
+  s_4a39f47d5f0b1e::t_d4f7e608722b3b 31-32,36,40,64,169-171,178,186-187
+docs/game-mechanics.md
+  s_4a39f47d5f0b1e::t_198a9668c97340 21-23,25-27
+apps/usaf/f35a/tactical-command/src/game.test.ts
+  s_4a39f47d5f0b1e::t_0d80f1de42e5d0 576-601
+packages/tactical/src/i18n/I18n.tsx
+  s_4a39f47d5f0b1e::t_ac3827a66a3b4d 82,102,411,431
+apps/usaf/f35a/tactical-command-v2/src/game.test.ts
+  s_4a39f47d5f0b1e::t_93694200f87646 2-5,56-57,61-177
+apps/usaf/f35a/tactical-command-v2/src/main.tsx
+  s_4a39f47d5f0b1e::t_9853717e4aee1e 15,31,39-43,108-111,131,138,143-144,146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "b89274cdd628c660feaa80a13bbd6ca4d5c54d21",
+  "prompts": {},
+  "sessions": {
+    "s_4a39f47d5f0b1e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab04-066e-7ee3-939d-0ba07a8304cb",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "liaopengtaolpt_v <liaopengtaolpt_v@didiglobal.com>"
+    }
+  }
+}
