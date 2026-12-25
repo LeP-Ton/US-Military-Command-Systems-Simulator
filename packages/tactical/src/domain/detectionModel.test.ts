@@ -9,7 +9,7 @@ const radar: RadarState = {
   operator: createRadarOperatorState(),
 };
 const aircraft: AircraftState = {
-  position: { x: 100, y: 0 }, headingDegrees: 0, speed: 70, fuelRemaining: 2000, fuelCapacity: 2000,
+  position: { x: 100, y: 0 }, headingDegrees: 0, speed: 70, fuelRemaining: 2000, fuelCapacity: 2000, payloadRemaining: 1,
 };
 
 describe("雷达探测模型", () => {

@@ -23,6 +23,27 @@ describe("共用战场与编队", () => {
     },
   );
 
+  it("每架次跳过已攻击的目标，空载经过第三个目标不再投弹", () => {
+    const origin = { x: 100, y: 900 };
+    const flight = createSortie(createFlightPlan(origin, undefined, { x: 800, y: 900 }), "F-35A");
+    const field = createFleetBattlefield("TWO-HITS");
+    const routeTargets = ["A", "B", "C"].map((id, i) => ({
+      id, position: { x: 200 + i * 200, y: 900 }, attackRadius: 50, destroyed: false,
+    }));
+    let sortie = flight;
+    let battlefield = field;
+    for (const [index, expected] of [[0, 1], [0, 1], [1, 0], [2, 0]] as const) {
+      const aircraft = { ...sortie.aircraft, position: routeTargets[index].position };
+      const step = stepFleet(battlefield, [{ id: "A-01", sortie: { ...sortie, aircraft }, routeTargets }], 1 / 60, "F-35A");
+      sortie = step.sorties[0].sortie;
+      battlefield = step.field;
+      expect(sortie.aircraft.payloadRemaining).toBe(expected);
+    }
+    expect(sortie.attackedTargetIds).toEqual(["A", "B"]);
+    expect(battlefield.events.filter((e) => e.type === "ATTACK").map((e) => e.data.targetId)).toEqual(["A", "B"]);
+    expect(flight.aircraft.payloadRemaining).toBe(2);
+  });
+
   it("不同机型在同一模拟时间得到相同天气，旧存档的瞬时速度不影响机型基准", () => {
     const field = createFleetBattlefield("SHARED-WEATHER");
     const route = createFlightPlan({ x: 150, y: 850 }, undefined, { x: 600, y: 850 });

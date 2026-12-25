@@ -1,3 +1,4 @@
+import { aircraftProfiles } from "../../config/aircraftProfiles";
 import type { MapOverlay } from "../mapOverlay";
 import { useState, type ReactNode } from "react";
 import type { MissionDebrief } from "../../domain/types";
@@ -37,6 +38,7 @@ export function DebriefWorkspace({ debrief, picker, overlay, mapSelection, onMap
           <div><dt>{copy.debrief.missionTime}</dt><dd>{(mission.elapsedMs / 1000).toFixed(1)} {copy.common.secondsUnit}</dd></div>
           <div><dt>{copy.debrief.finalCoordinates}</dt><dd>{finalMapPosition.x.toFixed(1)}, {finalMapPosition.y.toFixed(1)}</dd></div>
           <div><dt>{copy.debrief.remainingFuel}</dt><dd>{mission.aircraft.fuelRemaining.toFixed(0)} u</dd></div>
+          <div><dt>{copy.mission.payload}</dt><dd>{mission.aircraft.payloadRemaining} / {aircraftProfiles[overlay?.aircraftLabel ?? "F-117"].maxPayload}</dd></div>
           <div><dt>{copy.debrief.intelAccess}</dt><dd>{debrief.intelAccessTier}/2</dd></div>
         </dl>
         <div className="button-row">

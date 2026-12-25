@@ -107,7 +107,7 @@ function App() {
           {awaitingRecovery && <p className="hint">{copy.fleet.awaitingRecovery}</p>}
           {running && frame.phase === "lost" && !airborne && <p className="hint">{copy.fleet.selectReady}</p>}
         </CollapsibleSection>
-        <ObjectivePanel mission={mission} lost={frame.phase === "lost"} fired={finished ? frame.lastFired ?? false : flight.fired}
+        <ObjectivePanel mission={mission} lost={frame.phase === "lost"}
           targets={targets.map((item) => ({
             id: item.id, title: item.title[language === "zh" ? 0 : 1],
             position: item.position, remaining: op.integrity[item.id], total: item.integrity,

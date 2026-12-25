@@ -173,7 +173,7 @@ describe("F-35A 机队战役", () => {
     expect(planFor(frame).activeWaypointIndex).toBe(1);
     const next = confirmRoutes(state);
     expect(next.operation!.frames[0]).toMatchObject({ phase: "outbound", sorties: 2 });
-    expect(next.operation!.frames[0].flight).toMatchObject({ route: planFor(frame), fired: false, elapsedMs: 0 });
+    expect(next.operation!.frames[0].flight).toMatchObject({ route: planFor(frame), attackedTargetIds: [], aircraft: { payloadRemaining: 2 }, elapsedMs: 0 });
     expect(confirmRoutes(next)).toBe(next);
   });
 
@@ -226,7 +226,7 @@ describe("F-35A 机队战役", () => {
     expect(state.operation!.frames[2]).toMatchObject({ phase: "ready", sorties: 1 });
   });
 
-  it("航段穿过攻击区即可命中，无需在区内设点，单次出动只攻击途中首个有效目标", () => {
+  it("航段穿过攻击区即可命中，无需在区内设点，单次出动沿途攻击两个不同目标", () => {
     const [first, second] = objectiveView(previewOperation(freshCampaign(), "survey"));
     const beyond = { x: first.point.x + (first.point.x - home.x) * 0.2, y: first.point.y + (first.point.y - home.y) * 0.2 };
     const planned = plot(prepare(freshCampaign(), "survey"), "A-01", { point: beyond });
@@ -234,7 +234,59 @@ describe("F-35A 机队战役", () => {
     state.operation!.battlefield.radars = [];
     for (let i = 0; i < 2200 && !state.operation?.recoveries; i++) state = tick(state, 0.25);
     expect(state.operation!.recoveries).toBe(1);
+    expect(state.operation!.integrity).toEqual({ S1: 1, S2: 1 });
+    expect(state.operation!.frames[0].parked?.payloadRemaining).toBe(0);
+  });
+
+  it("第一枚投放后刷新，返航航段命中另一目标，回收后手动再出动才重置", () => {
+    const planning = prepare(freshCampaign(), "survey");
+    const op = planning.operation!;
+    op.positions = [{ x: 300, y: 900 }, { x: 300, y: 700 }];
+    op.battlefield.radars = [];
+    const first = plot(planning, "A-01", { point: op.positions[0] });
+    let state = confirmRoutes(plot(first, "A-01", { point: { x: 500, y: 500 } }));
+    for (let i = 0; i < 300 && state.operation!.integrity.S1 === 2; i++) state = tick(state, 0.25);
     expect(state.operation!.integrity).toEqual({ S1: 1, S2: 2 });
+    state = restoreCampaign(JSON.parse(JSON.stringify(state)), 3)!;
+    expect(state.operation!.frames[0].flight).toMatchObject({ attackedTargetIds: ["S1"], aircraft: { payloadRemaining: 1 } });
+    for (let i = 0; i < 1800 && !state.operation!.recoveries; i++) state = tick(state, 0.25);
+    expect(state.operation!.integrity).toEqual({ S1: 1, S2: 1 });
+    expect(state.operation!.frames[0]).toMatchObject({ phase: "ready", sorties: 1, parked: { payloadRemaining: 0 } });
+    expect(tick(state).operation!.frames[0].flight).toBeUndefined();
+    const next = confirmRoutes(state).operation!.frames[0];
+    expect(next.flight).toMatchObject({ attackedTargetIds: [], aircraft: { payloadRemaining: 2 } });
+  });
+
+  it.each([true, false])("旧主线单弹在空档不补弹，已投放 %s", (fired) => {
+    const saved = JSON.parse(JSON.stringify(launchPlanned(freshCampaign(), "survey", ["A-01"])));
+    const flight = saved.operation.frames[0].flight;
+    delete flight.aircraft.payloadRemaining;
+    delete flight.attackedTargetIds;
+    flight.fired = fired;
+    flight.aircraft.position = saved.operation.positions[0];
+    const state = restoreCampaign(saved, 2)!;
+    expect(state.operation!.frames[0].flight!.aircraft.payloadRemaining).toBe(fired ? 0 : 1);
+    const next = tick(state);
+    expect(next.operation!.integrity.S1).toBe(fired ? 2 : 1);
+    expect(next.operation!.frames[0].flight!.aircraft.payloadRemaining).toBe(0);
+  });
+
+  it("双弹原型丢失历史事件时仅执行剩余指令，连续读档不重复攻击", () => {
+    const saved = JSON.parse(JSON.stringify(launchPlanned(freshCampaign(), "survey", ["A-01"])));
+    const frame = saved.operation.frames[0];
+    delete frame.flight.attackedTargetIds;
+    frame.flight.aircraft.payloadRemaining = 1;
+    frame.flight.aircraft.position = saved.operation.positions[0];
+    frame.target = "S2";
+    saved.operation.integrity.S1 = 1;
+    saved.operation.battlefield.events = [];
+    const state = restoreCampaign(JSON.parse(JSON.stringify(restoreCampaign(saved, 2))), 3)!;
+    const first = tick(state);
+    expect(first.operation!.integrity).toEqual({ S1: 1, S2: 2 });
+    first.operation!.frames[0].flight!.aircraft.position = saved.operation.positions[1];
+    const second = tick(first);
+    expect(second.operation!.integrity).toEqual({ S1: 1, S2: 1 });
+    expect(second.operation!.frames[0].flight!.aircraft.payloadRemaining).toBe(0);
   });
 
   it("跳过已摧毁的目标，沿航线攻击下一处有效目标", () => {

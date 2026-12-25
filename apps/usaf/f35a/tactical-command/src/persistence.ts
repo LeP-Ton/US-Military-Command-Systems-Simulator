@@ -1,5 +1,8 @@
-import { createFlightPlan, createFleetBattlefield, createSortie, getIntelAccessTier, hasTotalIntel, legacyPosition,
-  radarReportsForTier, restoreProgress, sectorPoint, syncMissionEvents, type RouteState, type Stages, type Vector2 } from "@usaf/tactical";
+import {
+  aircraftProfiles, createFlightPlan, createFleetBattlefield, createSortie, getIntelAccessTier, hasTotalIntel, legacyPosition,
+  radarReportsForTier, restoreAircraft, restoreProgress, restoreSortie, sectorPoint, supportsSaveVersion, syncMissionEvents,
+  type MissionSession, type RouteState, type Stages, type Vector2,
+} from "@usaf/tactical";
 import { draftFromRoute, freshCampaign, missionFor, missions, model, networkFor, stages,
   type Frame, type MissionId, type Operation, type State } from "./game";
 
@@ -48,25 +51,41 @@ const oldPositions: Record<string, Vector2> = {
 type SavedFrame = Omit<Frame, "phase"> & {
   phase: Frame["phase"] | "waiting" | "servicing";
   plan?: { route: RouteState };
+  target?: string;
+  secondary?: string;
+  lastFired?: boolean;
   leg?: Parameters<typeof legacyPosition>[0];
 };
 
-function restoreFrame(frame: SavedFrame, origin: Vector2): Frame {
-  const { id, leg, parked, lastRoute, sorties, lastFired } = frame;
+function restoreFrame(frame: SavedFrame, origin: Vector2, field: MissionSession): Frame {
+  const { id, leg, lastRoute, sorties } = frame;
+  const parked = frame.parked && restoreAircraft(frame.parked, model, frame.lastFired ?? true);
   const phase = frame.phase === "waiting" || frame.phase === "servicing" ? "ready" : frame.phase;
-  const flight = leg ? {
-    ...createSortie(createFlightPlan(legacyPosition(leg), phase === "outbound" ? sectorPoint(leg.to.x, leg.to.y) : undefined, origin), model),
-    fired: phase === "returning", elapsedMs: undefined,
-  } : frame.flight;
+  let flight = frame.flight && restoreSortie(frame.flight, model);
+  if (leg) {
+    const target = phase === "outbound" ? sectorPoint(leg.to.x, leg.to.y) : undefined;
+    flight = createSortie(createFlightPlan(legacyPosition(leg), target, origin), model);
+    flight.aircraft.payloadRemaining = target ? 1 : 0;
+    flight.elapsedMs = undefined;
+  } else if (flight && frame.flight?.aircraft.payloadRemaining !== undefined && !frame.flight.attackedTargetIds) {
+    // 双弹原型在命中后移除已执行的指令。即使攻击事件已被截断，也只允许执行剩余指令。
+    flight.legacyTargetIds = phase === "outbound"
+      ? [frame.target, frame.secondary].filter((value): value is string => Boolean(value)) : [];
+    const used = aircraftProfiles[model].maxPayload - flight.aircraft.payloadRemaining;
+    if (used > 0) {
+      flight.attackedTargetIds = field.events.filter((event) => event.source === id && event.type === "ATTACK")
+        .map((event) => event.data.targetId).filter((key): key is string => typeof key === "string").slice(-used);
+    }
+  }
   const route = frame.plannedRoute ?? frame.plan?.route ?? lastRoute;
   const plannedRoute = phase !== "ready" ? undefined : route
-    ? draftFromRoute({ ...route, waypoints: route.waypoints.filter((point) => point.id !== "objective") }, origin)
+    ? draftFromRoute(route, origin)
     : createFlightPlan(origin, undefined, origin);
-  return { id, phase, parked, flight, sorties, lastRoute, lastFired, plannedRoute };
+  return { id, phase, parked, flight, sorties, lastRoute, plannedRoute };
 }
 
 export function restoreCampaign(value: unknown, version: number): State | undefined {
-  if (!value || typeof value !== "object" || (version !== 1 && version !== 2)) return;
+  if (!value || typeof value !== "object" || !supportsSaveVersion(version)) return;
   const saved = value as State & { quality?: number };
   const valid = (id: string) => missions.some((mission) => mission.id === id);
   if (!Array.isArray(saved.completed) || !saved.completed.every(valid) || typeof saved.seed !== "string" ||
@@ -90,7 +109,7 @@ export function restoreCampaign(value: unknown, version: number): State | undefi
     return {
       mission: op.mission, positions, origin, battlefield, intelTier: op.intelTier ?? tier,
       status: op.status === "planning" ? "planning" : "running",
-      frames: op.frames.map((frame) => restoreFrame(frame, origin)),
+      frames: op.frames.map((frame) => restoreFrame(frame, origin, field)),
       integrity: op.integrity, recoveries: op.recoveries ?? 0,
     };
   }

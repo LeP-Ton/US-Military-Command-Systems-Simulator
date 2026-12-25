@@ -18,11 +18,13 @@ export { MissionControlHeader, MissionControls, ObjectivePanel, ReturnNetworkBut
 export { MissionWorkspace } from "./ui/workspaces/MissionWorkspace";
 export { ViewportScaler } from "./ui/ViewportScaler";
 export { insertionPoint, getPlannedRouteDistance } from "./domain/route";
+export { restoreAircraft } from "./domain/aircraft";
 export * from "./domain/fleet";
 export { CampaignNetwork } from "./ui/CampaignNetwork";
 export type { NetworkNode } from "./ui/CampaignNetwork";
 export { FleetTerminal, baseArea } from "./ui/FleetTerminal";
 export type { FleetTacticalView } from "./ui/FleetTerminal";
+export { supportsSaveVersion } from "./game/saveVersion";
 export { useFleetCampaign, useBattleClock } from "./game/useFleetCampaign";
 
 export { MissionTutorial, useMissionTutorial } from "./ui/MissionTutorial";

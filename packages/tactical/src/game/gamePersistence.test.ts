@@ -5,6 +5,18 @@ import { loadRunProgress, RUN_SAVE_KEY, saveRunProgress } from "./gamePersistenc
 describe("任务进度保存", () => {
   beforeEach(() => window.localStorage.clear());
 
+  it.each([false, true])("版本 2 单机按目标状态恢复余弹，目标已摧毁 %s", (destroyed) => {
+    const state = JSON.parse(JSON.stringify(createRun("OLD-PAYLOAD")));
+    state.currentMission.status = "RUNNING";
+    state.currentMission.target.destroyed = destroyed;
+    delete state.currentMission.aircraft.payloadRemaining;
+    window.localStorage.setItem(RUN_SAVE_KEY, JSON.stringify({ version: 2, state }));
+    const restored = loadRunProgress()!;
+    expect(restored.currentMission!.aircraft.payloadRemaining).toBe(destroyed ? 0 : 1);
+    saveRunProgress(restored);
+    expect(loadRunProgress()!.currentMission!.aircraft).toEqual(restored.currentMission!.aircraft);
+  });
+
   it("保存并恢复完整 Run 状态", () => {
     const state = createRun("SAVE-RESTORE");
     const savedExtractionArea = { x: 850, y: 850, width: 100, height: 100 };
@@ -28,7 +40,7 @@ describe("任务进度保存", () => {
     saveRunProgress(changed);
 
     const payload = JSON.parse(window.localStorage.getItem(RUN_SAVE_KEY)!);
-    expect(payload.version).toBe(2);
+    expect(payload.version).toBe(3);
     expect(payload.mapCoordinateOrigin).toBe("BOTTOM_LEFT");
     const restored = loadRunProgress();
     expect(restored?.seed).toBe("SAVE-RESTORE");

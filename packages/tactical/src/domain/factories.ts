@@ -1,5 +1,5 @@
 import { initialEnemyState } from "./campaignEffects";
-import { aircraftProfiles } from "../config/aircraftProfiles";
+import { createAircraft } from "./aircraft";
 import { gameConfig } from "../config/gameConfig";
 import { createBeliefMap } from "./beliefMap";
 import { generateMissionContent } from "../procedural/missionGenerator";
@@ -19,19 +19,12 @@ export function createMission(seed: string): MissionSession {
     destroyed: false,
   };
   const { radars } = generated;
-  const fuelCapacity = aircraftProfiles["F-117"].maxRange;
   return {
     id: `mission-${seed}`,
     seed: `${seed}-M01`,
     status: "PLANNING",
     elapsedMs: 0,
-    aircraft: {
-      position: { ...insertionPoint },
-      headingDegrees: 0,
-      speed: aircraftProfiles["F-117"].cruiseSpeed,
-      fuelRemaining: fuelCapacity,
-      fuelCapacity,
-    },
+    aircraft: createAircraft("F-117", insertionPoint),
     route: createInitialRoute(),
     terrain: generated.terrain,
     weather: advanceWeather(generated.weather, 0),

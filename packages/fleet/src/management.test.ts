@@ -21,7 +21,7 @@ describe("公共机群管理", () => {
       updateFlight: (frame, flight) => ({ ...frame, flight }),
       land: (_, landed) => landed,
     });
-    expect(step.frames.map((frame) => frame.flight?.fired)).toEqual([false, false, true]);
+    expect(step.frames.map((frame) => frame.flight?.aircraft.payloadRemaining)).toEqual([1, 1, 0]);
     expect(step.integrity).toEqual({ near: 2, far: 1 });
   });
 

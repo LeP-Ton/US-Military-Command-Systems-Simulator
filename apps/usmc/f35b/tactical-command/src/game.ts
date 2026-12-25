@@ -1,6 +1,7 @@
 import { advanceFleet, depart, fleetMissionSucceeded, fleetNetwork, fleetTargets, readyFrame, recallFleet, type ServiceFrame } from "@usaf/fleet";
 import type { Caption } from "@usaf/sim-core";
 import {
+  restoreAircraft, restoreSortie, supportsSaveVersion,
   applyCampaignEffects, campaignEffects, createFleetBattlefield, createFlightPlan, createSortie, editFlightPlan,
   getIntelAccessTier, hasTotalIntel, radarReportsForTier, legacyPosition, playable, recordOutcome, restoreProgress, sectorPoint, simulationStepSeconds, updateRecovery,
 } from "@usaf/tactical";
@@ -450,7 +451,7 @@ export function secondsLeft(action: Action): number {
 type LegacyFlight = Omit<Flight, "sortie"> & { leg: Parameters<typeof legacyPosition>[0] };
 
 export function restoreCampaign(value: unknown, version: number): State | undefined {
-  if (!value || typeof value !== "object") return undefined;
+  if (!value || typeof value !== "object" || !supportsSaveVersion(version)) return undefined;
   const { reports, ...state } = value as State & { reports?: unknown };
   if (typeof state.seed !== "string" || !Array.isArray(state.frames) || !state.frames.length || !Array.isArray(state.completed) ||
     !Array.isArray(state.log) || !state.bases || !baseIds.every((id) => Boolean(state.bases[id])) ||
@@ -479,8 +480,12 @@ export function restoreCampaign(value: unknown, version: number): State | undefi
     restored.windowLimit = !action && state.used >= 6 ? 6
       : Math.max(maxWindows, state.used + remainingStages(restored) - paidStage + pendingMove);
   }
+  restored.frames = state.frames.map((frame) => ({
+    ...frame, parked: frame.parked && restoreAircraft(frame.parked, model, true),
+    flight: frame.flight?.sortie && { ...frame.flight, sortie: restoreSortie(frame.flight.sortie, model) },
+  }));
   if (!action) return { ...restored, action: null };
-  if (version === 2 && action.battlefield) {
+  if (version >= 2 && action.battlefield) {
     const field = action.battlefield;
     return {
       ...restored, deployment: deploymentFor(restored, action.mission),
@@ -499,14 +504,10 @@ export function restoreCampaign(value: unknown, version: number): State | undefi
       if (!flight?.leg) return { ...frame, remaining: frame.remaining * 8, queuedAt: frame.queuedAt * 20, flight: undefined };
       const { leg, ...order } = flight;
       const target = frame.phase === "outbound" ? missionFor(action.mission).objectives.find(({ id }) => id === order.objective)?.point : undefined;
-      return { ...frame, flight: {
-        ...order,
-        sortie: {
-          ...createSortie(createFlightPlan(legacyPosition(leg), target, sites[order.recovery].point), model),
-          elapsedMs: undefined,
-          fired: frame.phase === "returning" && Boolean(order.objective),
-        },
-      } };
+      const sortie = createSortie(createFlightPlan(legacyPosition(leg), target, sites[order.recovery].point), model);
+      sortie.elapsedMs = undefined;
+      if (frame.phase === "returning" && order.objective) sortie.aircraft.payloadRemaining = 0;
+      return { ...frame, flight: { ...order, sortie } };
     }),
   };
 }

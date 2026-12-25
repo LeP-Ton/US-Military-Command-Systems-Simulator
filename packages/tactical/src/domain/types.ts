@@ -63,6 +63,7 @@ export interface AircraftState {
   /** 剩余可飞行距离，单位与地图坐标一致。 */
   fuelRemaining: number;
   fuelCapacity: number;
+  payloadRemaining: number;
 }
 
 export interface TerrainZone {

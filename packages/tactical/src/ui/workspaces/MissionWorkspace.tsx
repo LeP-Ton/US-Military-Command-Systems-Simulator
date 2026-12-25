@@ -1,3 +1,4 @@
+import { aircraftProfiles } from "../../config/aircraftProfiles";
 import type { ReactNode } from "react";
 import { getWeatherSpeedFactor } from "../../domain/weatherSystem";
 import { simulationToMapPosition } from "../../domain/mapCoordinates";
@@ -80,6 +81,12 @@ export function MissionWorkspace(props: MissionWorkspaceProps) {
         <div className="section-heading"><span>{copy.mission.fuelRange}</span><span>{(mission.aircraft.fuelRemaining / mission.aircraft.fuelCapacity * 100).toFixed(0)}%</span></div>
         <div className="fuel-meter"><i style={{ width: `${mission.aircraft.fuelRemaining / mission.aircraft.fuelCapacity * 100}%` }} /></div>
         <p className="threat-message">{copy.mission.availableRange} {mission.aircraft.fuelRemaining.toFixed(0)} u</p>
+      </section>
+      <section className="panel-section">
+        <div className="section-heading">
+          <span>{copy.mission.payload}</span>
+          <span>{mission.aircraft.payloadRemaining} / {aircraftProfiles[props.overlay?.aircraftLabel ?? "F-117"].maxPayload}</span>
+        </div>
       </section>
       {props.chapterTelemetry}
       <CollapsibleSection title={copy.mission.flightStatus}><dl className="telemetry-grid">

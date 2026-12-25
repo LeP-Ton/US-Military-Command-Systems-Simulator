@@ -1,3 +1,5 @@
+import { saveVersion, supportsSaveVersion } from "./saveVersion";
+import { restoreAircraft } from "../domain/aircraft";
 import { applyProgress, progressFromNodes } from "../domain/campaignNetwork";
 import { gameConfig } from "../config/gameConfig";
 import { syncEventSequenceFromRun } from "../domain/factories";
@@ -7,8 +9,6 @@ import { generateExtractionArea } from "../procedural/missionGenerator";
 import { prepareCampaignMission } from "./gameReducer";
 
 export const RUN_SAVE_KEY = "f117-tactical-command-system:run:v1";
-const SAVE_VERSION = 2;
-const SUPPORTED_SAVE_VERSIONS = new Set([1, SAVE_VERSION]);
 const MAP_COORDINATE_ORIGIN = "BOTTOM_LEFT";
 
 interface SavedRun {
@@ -31,7 +31,7 @@ function isRunState(value: unknown): value is RunState {
 export function saveRunProgress(state: RunState): void {
   try {
     const payload: SavedRun = {
-      version: SAVE_VERSION,
+      version: saveVersion,
       savedAt: Date.now(),
       mapCoordinateOrigin: MAP_COORDINATE_ORIGIN,
       state,
@@ -56,6 +56,7 @@ function restoreMissionCompatibility(mission: MissionSession, scanRateModifier: 
   };
   return {
     ...currentMission,
+    aircraft: restoreAircraft(mission.aircraft, "F-117", mission.target.destroyed),
     // 尚未出动的规划任务同步当前攻击区尺寸；执行中、结果与复盘继续保留当时规则。
     target: mission.status === "PLANNING"
       ? { ...currentMission.target, attackRadius: gameConfig.mission.attackRadius }
@@ -87,7 +88,7 @@ export function loadRunProgress(): RunState | undefined {
     const raw = window.localStorage.getItem(RUN_SAVE_KEY);
     if (!raw) return undefined;
     const payload = JSON.parse(raw) as Partial<SavedRun>;
-    if (!payload.version || !SUPPORTED_SAVE_VERSIONS.has(payload.version) || !isRunState(payload.state)) return undefined;
+    if (!supportsSaveVersion(payload.version) || !isRunState(payload.state)) return undefined;
     const legacyState = payload.state as RunState & {
       resources?: unknown;
       enemyState: RunState["enemyState"] & { adaptationLevel?: number; tacticalProfile?: unknown };

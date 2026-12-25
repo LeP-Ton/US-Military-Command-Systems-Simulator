@@ -10,7 +10,7 @@ describe("Radar Sensor", () => {
     operator: createRadarOperatorState(),
   };
   const aircraft: AircraftState = {
-    position: { x: 50, y: 0 }, headingDegrees: 0, speed: 70, fuelRemaining: 2000, fuelCapacity: 2000,
+    position: { x: 50, y: 0 }, headingDegrees: 0, speed: 70, fuelRemaining: 2000, fuelCapacity: 2000, payloadRemaining: 1,
   };
 
   it("相同任务状态产生可复现结果", () => {

@@ -1,3 +1,4 @@
+import { saveVersion, supportsSaveVersion } from "./saveVersion";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { useCampaignSave, useMissionClock } from "./useMissionClock";
 
@@ -5,13 +6,13 @@ export function useFleetCampaign<T>(key: string, fresh: () => T, restore: (state
   const [state, setState] = useState<T>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(key) ?? "null");
-      if (saved?.version === 1 || saved?.version === 2) return restore(saved.state, saved.version) ?? fresh();
+      if (supportsSaveVersion(saved?.version)) return restore(saved.state, saved.version) ?? fresh();
     } catch {
       // 旧版本或不可读存档，从初始战役进入。
     }
     return fresh();
   });
-  useCampaignSave(state, (current) => localStorage.setItem(key, JSON.stringify({ version: 2, state: current })));
+  useCampaignSave(state, (current) => localStorage.setItem(key, JSON.stringify({ version: saveVersion, state: current })));
   return [state, setState] as const;
 }
 

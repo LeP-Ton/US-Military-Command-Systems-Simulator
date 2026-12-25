@@ -13,7 +13,7 @@ A mission follows this sequence:
 1. Enter Plan Mission from the mission network, then add, drag, and reorder waypoints on the tactical map.
 2. After confirmation, the aircraft follows the route continuously. You cannot pause or reset a running mission. RETURN TO MISSION NETWORK exits immediately, marks the node as retryable `FAILED`, and grants no mission benefits.
 3. New waypoints may be added during flight, and legs beyond the current target waypoint may be changed. The current target and flown route cannot be edited.
-4. Entering the target's attack radius releases the weapon automatically without another confirmation.
+4. The F-117 carries one bomb per sortie and releases it automatically on entering the attack radius.
 5. After destroying the target, reach the extraction zone assigned to the mission.
 
 Base aircraft speed is `3.6 u/s`. Full fuel provides `2000 u` of travel, equal to two sides of the current `1000×1000` map. Fuel consumption uses actual accumulated movement, so turns and multi-waypoint paths are not undercounted as a straight line between frame endpoints. If remaining fuel cannot cover a complete Tick, the aircraft moves only to the end of its remaining range. Fuel exhaustion outside extraction fails the mission.

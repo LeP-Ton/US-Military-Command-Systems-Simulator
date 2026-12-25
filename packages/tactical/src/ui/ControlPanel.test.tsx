@@ -23,7 +23,8 @@ describe("共用任务控制标题", () => {
 describe("机群目标标定", () => {
   it("按当前飞机显示武器状态，分别展示目标耐久和已摧毁状态", () => {
     const mission = createMission("FLEET-OBJECTIVES");
-    render(<ObjectivePanel mission={mission} fired targets={[
+    mission.aircraft.payloadRemaining = 0;
+    render(<ObjectivePanel mission={mission} targets={[
       { id: "S1", title: "信号站", position: { x: 400, y: 500 }, total: 2, remaining: 1 },
       { id: "S2", title: "中继站", position: { x: 700, y: 650 }, total: 3, remaining: 0 },
     ]} />);

@@ -194,6 +194,25 @@ describe("F-35B 前进基地战役", () => {
     expect(settle(endAction(dispatched)).deployment).toBeUndefined();
   });
 
+  it("单弹出动命中后刷新不补弹，旧投弹标记和原型余弹均可恢复", () => {
+    const outbound = dispatch(start(openEast(), "east-open"), "B-01", "E1", "east");
+    expect(outbound.frames[0].flight!.sortie.aircraft.payloadRemaining).toBe(1);
+    const fired = advance(outbound, (state) => state.frames[0].flight?.sortie.aircraft.payloadRemaining === 0);
+    for (const variant of ["主线", "原型", "当前"]) {
+      const saved = JSON.parse(JSON.stringify(fired));
+      const sortie = saved.frames[0].flight.sortie;
+      if (variant !== "当前") delete sortie.attackedTargetIds;
+      if (variant === "主线") {
+        delete sortie.aircraft.payloadRemaining;
+        sortie.fired = true;
+      }
+      const restored = restoreCampaign(saved, variant === "当前" ? 3 : 2)!;
+      expect(restored.frames[0].flight!.sortie.aircraft.payloadRemaining).toBe(0);
+      expect(tick(restored).integrity).toEqual(fired.integrity);
+      expect(capacityUsed(restored, "east")).toBe(1);
+    }
+  });
+
   it("关闭的基地无法预约，独立部署后可跨区回收并保留驻机", () => {
     const closed = start(freshCampaign(), "east-open");
     expect(dispatch(closed, "B-01", "E1", "east")).toBe(closed);

@@ -1,9 +1,10 @@
 import { gameConfig } from "../config/gameConfig";
-import { aircraftProfiles, type AircraftModel } from "../config/aircraftProfiles";
+import { createAircraft, restoreAircraft } from "./aircraft";
+import type { AircraftModel } from "../config/aircraftProfiles";
 import { advanceBattlefield, advanceFlight } from "./battlefield";
 import { advanceEngagement, createEngagementState } from "./engagementSystem";
 import { appendEvents, createGameEvent, createMission } from "./factories";
-import { distanceBetween } from "./missionRules";
+import { canStrike } from "./missionRules";
 export { editFlightPlan } from "../game/routeCommands";
 import type { AircraftState, EngagementState, GameEvent, MissionSession, MissionTarget, RouteState, Vector2, Waypoint } from "./types";
 
@@ -11,7 +12,9 @@ export interface Sortie {
   aircraft: AircraftState;
   route: RouteState;
   engagement: EngagementState;
-  fired: boolean;
+  attackedTargetIds: string[];
+  /** 仅沿用旧版已起飞架次尚未执行的指令，重新出动时清除。 */
+  legacyTargetIds?: string[];
   elapsedMs?: number;
 }
 
@@ -49,16 +52,20 @@ export function createFlightPlan(origin: Vector2, objective: Vector2 | undefined
 }
 
 export function createSortie(route: RouteState, model: AircraftModel, position = route.waypoints[0].position): Sortie {
-  const fuelCapacity = aircraftProfiles[model].maxRange;
   return {
-    aircraft: {
-      position: { ...position }, headingDegrees: 0, speed: aircraftProfiles[model].cruiseSpeed,
-      fuelRemaining: fuelCapacity, fuelCapacity,
-    },
+    aircraft: createAircraft(model, position),
     route,
     engagement: createEngagementState(),
-    fired: false,
+    attackedTargetIds: [],
     elapsedMs: 0,
+  };
+}
+
+export function restoreSortie(saved: Sortie, model: AircraftModel): Sortie {
+  const { fired, ...sortie } = saved as Sortie & { fired?: boolean };
+  return {
+    ...sortie, aircraft: restoreAircraft(sortie.aircraft, model, Boolean(fired)),
+    attackedTargetIds: sortie.attackedTargetIds ?? [],
   };
 }
 
@@ -83,16 +90,17 @@ export function stepFleet(field: MissionSession, inputs: readonly SortieInput[],
   const motions = inputs.map((input) => {
     const { aircraft, route } = advanceFlight(input.sortie.aircraft, input.sortie.route, field.weather, dt, model);
     // 按移动后的实际位置判定，航段穿过攻击区而没有在区内设置航点也能命中。
-    const inRange = (item: MissionTarget) =>
-      !item.destroyed && distanceBetween(aircraft.position, item.position) <= item.attackRadius;
-    const encountered = input.sortie.fired ? undefined : input.routeTargets?.find(inRange);
-    const hit = !input.sortie.fired && (input.target ? inRange(input.target) : Boolean(encountered));
+    const { attackedTargetIds, legacyTargetIds } = input.sortie;
+    const eligible = (item: MissionTarget) => !attackedTargetIds.includes(item.id)
+      && (!legacyTargetIds || legacyTargetIds.includes(item.id)) && canStrike(aircraft, item);
+    const target = input.routeTargets ? input.routeTargets.find(eligible) : input.target;
+    const hit = input.routeTargets ? Boolean(target) : Boolean(target && eligible(target));
     const elapsedMs = input.sortie.elapsedMs;
     return {
       ...input,
       // 旧版在空存档缺少单机出动时刻，保留未知直到下一轮出动。
       sortie: { ...input.sortie, aircraft, route, elapsedMs: elapsedMs === undefined ? undefined : elapsedMs + dt * 1000 },
-      target: input.target ?? encountered, hit,
+      target, hit,
     };
   });
   const battlefield = advanceBattlefield(
@@ -118,7 +126,13 @@ export function stepFleet(field: MissionSession, inputs: readonly SortieInput[],
     if (exhausted) event("FUEL_EXHAUSTED", id);
     return {
       ...motion, recovered: atRecovery && !engagement.aircraftHit, lost: exhausted || engagement.aircraftHit,
-      sortie: { ...sortie, fired: sortie.fired || hit, engagement: engagement.state },
+      sortie: {
+        ...sortie, engagement: engagement.state,
+        ...(hit && target ? {
+          aircraft: { ...sortie.aircraft, payloadRemaining: sortie.aircraft.payloadRemaining - 1 },
+          attackedTargetIds: [...sortie.attackedTargetIds, target.id],
+        } : {}),
+      },
     };
   });
   return {

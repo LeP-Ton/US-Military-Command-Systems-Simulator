@@ -10,7 +10,6 @@ export * from "./missions";
 export interface Frame extends FleetFrame<Sortie, FrameId> {
   phase: SortiePhase;
   plannedRoute?: RouteState;
-  lastFired?: boolean;
 }
 
 export interface Operation {
@@ -128,7 +127,9 @@ export function planFor(frame: Frame) {
 
 export function draftFromRoute(route: RouteState, origin: Vector2) {
   const draft = createFlightPlan(origin, undefined, origin);
-  const navigation = route.waypoints.filter((point) => point.kind === "NAVIGATION")
+  // 旧存档自动创建的目标点仅对当时的在空架次有效，不能在回收时变成玩家指令。
+  const navigation = route.waypoints.filter((point) =>
+    point.kind === "NAVIGATION" && point.id !== "objective" && point.id !== "secondary")
     .map((point) => ({ ...point, position: { ...point.position }, status: "PENDING" as const }));
   draft.waypoints.splice(1, 0, ...navigation);
   return draft;
@@ -191,7 +192,7 @@ export function tick(state: State, dt = simulationStepSeconds): State {
     assignment: (frame) => frame.flight && { sortie: frame.flight, attackAlongRoute: true },
     updateFlight: (frame, flight) => ({ ...frame, flight,
       phase: flight.route.waypoints[flight.route.activeWaypointIndex]?.kind === "RECOVERY" ? "returning" : "outbound" }),
-    land: (_, landed, sortie) => ({ ...landed, plannedRoute: draftFromRoute(sortie.route, current.origin), lastFired: sortie.fired }),
+    land: (_, landed, sortie) => ({ ...landed, plannedRoute: draftFromRoute(sortie.route, current.origin) }),
   });
   const op: Operation = {
     ...current, battlefield: battle.field, integrity: battle.integrity,

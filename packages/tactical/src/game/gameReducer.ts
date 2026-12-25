@@ -246,7 +246,7 @@ export function gameReducer(state: RunState, action: GameAction): RunState {
       const nextMission: MissionSession = {
         ...battlefield.mission,
         status: terminalStatus,
-        aircraft,
+        aircraft: autoAttack ? { ...aircraft, payloadRemaining: aircraft.payloadRemaining - 1 } : aircraft,
         route: result.route,
         target,
         engagement: engagementResult.state,

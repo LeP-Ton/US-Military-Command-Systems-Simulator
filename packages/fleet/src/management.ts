@@ -99,7 +99,7 @@ export function advanceFleet<F extends FleetFrame>(step: FleetStep<F>) {
       log.push([target.id + " 剩余耐久 " + left, target.id + " integrity " + left]);
     }
     if (!update.lost && !update.recovered) {
-      return step.updateFlight(sortie.fired ? { ...frame, phase: "returning" } : frame, sortie);
+      return step.updateFlight(sortie.aircraft.payloadRemaining === 0 ? { ...frame, phase: "returning" } : frame, sortie);
     }
     const parked = { ...frame, flight: undefined, parked: sortie.aircraft, lastRoute: sortie.route };
     if (update.lost) {

@@ -29,6 +29,9 @@ describe("Mission Rules", () => {
     mission.status = "RUNNING";
     mission.aircraft.position = { ...mission.target.position };
     expect(canAttackTarget(mission)).toBe(true);
+    mission.aircraft.payloadRemaining = 0;
+    expect(canAttackTarget(mission)).toBe(false);
+    mission.aircraft.payloadRemaining = 1;
     mission.target.destroyed = true;
     expect(canAttackTarget(mission)).toBe(false);
   });

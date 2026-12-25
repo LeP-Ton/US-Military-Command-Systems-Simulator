@@ -114,6 +114,7 @@ describe("gameReducer", () => {
     };
     state = gameReducer(state, { type: "TICK", deltaSeconds: 0.01 });
     expect(state.currentMission?.target.destroyed).toBe(true);
+    expect(state.currentMission?.aircraft.payloadRemaining).toBe(0);
     expect(state.currentMission?.awareness.value).toBeGreaterThan(30);
     expect(state.currentMission?.events.some((event) => event.type === "ATTACK" && event.data.automatic === true)).toBe(true);
   });

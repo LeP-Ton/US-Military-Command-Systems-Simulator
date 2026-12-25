@@ -60,8 +60,8 @@ interface ObjectiveRow {
   total: number;
 }
 
-export function ObjectivePanel({ mission, targets, fired = mission.target.destroyed, lost }: {
-  mission: MissionSession; targets?: ObjectiveRow[]; fired?: boolean; lost?: boolean;
+export function ObjectivePanel({ mission, targets, lost }: {
+  mission: MissionSession; targets?: ObjectiveRow[]; lost?: boolean;
 }) {
   const { copy } = useI18n();
   const distance = (position: Vector2) => distanceBetween(mission.aircraft.position, position).toFixed(0) + " u";
@@ -80,7 +80,7 @@ export function ObjectivePanel({ mission, targets, fired = mission.target.destro
         x: mission.extractionArea.x + mission.extractionArea.width / 2, y: mission.extractionArea.y + mission.extractionArea.height / 2,
       })}</strong></div> : <div><span>{mission.target.destroyed ? copy.control.extractionDistance : copy.control.targetDistance}</span>
         <strong>{mission.target.destroyed ? distanceToExtraction(mission.aircraft.position, mission.extractionArea).toFixed(0) + " u" : distance(mission.target.position)}</strong></div>}
-      <div><span>{copy.control.weaponStatus}</span><strong>{lost ? "—" : fired ? copy.control.weaponReleased : copy.control.weaponReady}</strong></div>
+      <div><span>{copy.control.weaponStatus}</span><strong>{lost ? "—" : mission.aircraft.payloadRemaining === 0 ? copy.control.weaponReleased : copy.control.weaponReady}</strong></div>
     </div>
   </section>;
 }
