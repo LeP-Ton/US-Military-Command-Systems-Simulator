@@ -1,0 +1,31 @@
+{
+  "name": "@usaf/tactical-v2",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./f117": "./src/f117.ts",
+    "./styles.css": "./src/ui/terrain.css",
+    "./fleet": "./src/fleet.ts"
+  },
+  "dependencies": {
+    "@usaf/sim-core": "0.1.0",
+    "@usaf/tactical": "0.1.0"
+  },
+  "peerDependencies": {
+    "react": "^18.3.1"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.1.0",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "jsdom": "^25.0.1",
+    "vitest": "^2.1.9",
+    "@vitejs/plugin-react": "^4.3.4"
+  }
+}

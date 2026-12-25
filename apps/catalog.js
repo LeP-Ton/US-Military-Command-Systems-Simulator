@@ -18,9 +18,9 @@ export const levels = {
 /**
  * 装备目录聚合独立应用。L1 和 L2 并列，网页路径保留 L2 的装备短名。
  * @param {string} scope
- * @param {{ level: string, equipment?: string, terminal?: string }} system
+ * @param {{ level: string, equipment?: string, generation?: 1 | 2, terminal?: string }} system
  */
-export function systemPaths(scope, { level, equipment, terminal }) {
+export function systemPaths(scope, { level, equipment, terminal, generation = 1 }) {
   const validName = (/** @type {string | undefined} */ value) => value && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(value);
   const isJoint = scope === "joint";
   if (isJoint !== (level === "L4") || (!isJoint && !Object.hasOwn(services, scope))) {
@@ -31,6 +31,7 @@ export function systemPaths(scope, { level, equipment, terminal }) {
   }
   if (!validName(equipment) || equipment === "command") throw new Error("缺少有效装备目录");
   const series = scope + "/" + equipment;
+  if (level === "L2" && generation === 2) return { source: "apps/" + series + "/tactical-command-v2", route: "v2/" + series };
   if (level === "L2") return { source: "apps/" + series + "/tactical-command", route: series };
   if (level === "L1" && validName(terminal) && terminal !== "tactical-command" && terminal !== "assets") {
     return { source: "apps/" + series + "/" + terminal, route: series + "/" + terminal };
@@ -38,7 +39,7 @@ export function systemPaths(scope, { level, equipment, terminal }) {
   throw new Error("无效的层级或终端目录：" + series);
 }
 
-/** @typedef {{level: keyof typeof levels, equipment?: string, terminal?: string, legacy?: string, name: string, title: [string, string], description: [string, string], theme: string}} System */
+/** @typedef {{level: keyof typeof levels, equipment?: string, generation?: 1 | 2, terminal?: string, legacy?: string, name: string, title: [string, string], description: [string, string], theme: string}} System */
 /** @typedef {{zh: string, en: string, systems: System[]}} Catalog */
 /** @type {Record<string, Catalog>} */
 const catalogs = { ...services, joint };

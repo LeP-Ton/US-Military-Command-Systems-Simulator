@@ -34,3 +34,12 @@ test("目录与锁文件中的应用一一对应，入口和旧网址唯一", ()
     assert.equal(applications.find(app => app.legacy === id)?.route, scope + "/" + id);
   }
 });
+
+test("第二代只发布空军两款机型，第一代入口与旧链接保持独立", () => {
+  const second = applications.filter(app => app.generation === 2);
+  assert.deepEqual(second.map(app => app.route).sort(), ["v2/usaf/f117", "v2/usaf/f35a"]);
+  for (const app of second) {
+    assert.equal(app.legacy, undefined);
+    assert.equal(app.source, "apps/usaf/" + app.equipment + "/tactical-command-v2");
+  }
+});

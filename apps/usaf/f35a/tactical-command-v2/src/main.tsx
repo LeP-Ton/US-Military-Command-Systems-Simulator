@@ -1,0 +1,148 @@
+import { FleetPicker } from "@usaf/fleet";
+import { StrictMode, useMemo, useState } from "react";
+import { createRoot } from "react-dom/client";
+import type { Caption } from "@usaf/sim-core";
+import {
+  AirCampaignNetwork, CollapsibleSection, I18nProvider, MissionControls, MissionTutorial,
+  ObjectivePanel, ViewportScaler, baseArea, createSortie, hasTotalIntel, missionEffectKey, playable,
+  useBattleClock, useFleetCampaign, useI18n, useMissionTutorial, type MissionSession,
+} from "@usaf/tactical";
+import { FleetTerminal, type FleetTacticalView } from "@usaf/tactical-v2/fleet";
+import "@usaf/tactical/styles.css";
+import "@usaf/tactical-v2/styles.css";
+import {
+  canDispatch, confirmRoutes, dispatchableFrames, editRoute, endMission, enemyFor, fleetAlarm, freshCampaign,
+  model, networkFor, objectiveView, planFor, prepare, previewOperation, tick, type FrameId, type MissionId, type Operation,
+} from "./game";
+import { restoreCampaign } from "./persistence";
+
+const chapterTitle: Caption = ["F-35A 战术指挥系统 2", "F-35A Tactical Command System II"];
+const saveKey = "usaf:f35a-v2:campaign";
+
+function App() {
+  const { copy, language } = useI18n();
+  const debug = useMemo(() => import.meta.env.DEV && new URLSearchParams(window.location.search).get("ai-debug") === "1", []);
+  const tutorial = useMissionTutorial("usaf:f35a-v2:mission-tutorial:v1");
+  const [state, setState] = useFleetCampaign(saveKey, freshCampaign, restoreCampaign);
+  const { completed, failed, legacyStages, operation: active } = state;
+  const network = useMemo(() => networkFor({ completed, failed, legacyStages }), [completed, failed, legacyStages]);
+  const nextMission = network.nodes.find(playable)?.id ?? "final";
+  const [selected, setSelected] = useState<MissionId>(active?.mission ?? state.result?.mission ?? nextMission);
+  const [aircraftId, setAircraftId] = useState<FrameId>("A-01");
+  const [inspection, setInspection] = useState<Operation>();
+  const [replay, setReplay] = useState<MissionId>();
+  const result = !active && !state.result?.dismissed ? state.result : null;
+  const op = active ?? inspection ?? (replay ? state.debriefs[replay]
+    : result && (result.snapshot ?? state.debriefs[result.mission]));
+  const running = active?.status === "running";
+  const simulation = useBattleClock(running, setState, tick);
+  const preview = useMemo(() => op ? undefined : state.debriefs[selected] ?? previewOperation(state, selected), [op, state, selected]);
+
+  function returnToNetwork() {
+    if (result?.success) setSelected(nextMission);
+    setInspection(undefined);
+    setReplay(undefined);
+    setState((current) => current.operation?.status === "running" ? endMission(current)
+      : { ...current, operation: null, result: null });
+  }
+
+  let view: FleetTacticalView | undefined;
+  const dispatchable = active ? dispatchableFrames(active) : [];
+  if (op) {
+    const node = network.nodes.find((item) => item.id === op.mission)!;
+    const frame = op.frames.find(({ id }) => id === aircraftId) ?? op.frames[0];
+    const planning = active?.status === "planning";
+    const airborne = op.frames.filter((item) => item.flight).length;
+    const targets = objectiveView(op);
+    const awaitingRecovery = running && targets.every((item) => item.destroyed);
+    const ready = active && frame.phase === "ready" && !awaitingRecovery;
+    const flight = frame.flight ?? createSortie(planFor(frame), model);
+    const recovery = baseArea(op.origin);
+    const finished = Boolean(result || replay);
+    const mission: MissionSession = {
+      ...op.battlefield,
+      status: finished ? (replay || result?.success ? "SUCCESS" : "FAILED") : frame.flight ? "RUNNING" : "PLANNING",
+      aircraft: finished || frame.phase === "lost" ? frame.parked ?? flight.aircraft : flight.aircraft,
+      engagement: flight.engagement,
+      route: finished || frame.phase === "lost" ? frame.lastRoute ?? flight.route : flight.route,
+      extractionArea: recovery,
+    };
+    const picker = <FleetPicker frames={op.frames} selected={frame.id} onSelect={setAircraftId}
+      isPlanned={planning ? canDispatch : undefined} threat={(item) => item.flight?.engagement.stage} />;
+    const intel = hasTotalIntel(op.intelTier);
+    view = {
+      mission,
+      alarmStage: running ? fleetAlarm(op) : undefined,
+      overlay: {
+        aircraftLabel: model, baseLabel: copy.fleet.base, selectedAircraftId: frame.id,
+        aircraft: op.frames.filter(({ phase }) => finished || phase !== "lost").map((item) => ({
+          id: item.id, active: finished || Boolean(item.flight),
+          state: item.flight?.aircraft ?? item.parked ?? createSortie(planFor(item), model).aircraft,
+        })),
+        targets: targets.map((item) => ({ ...item, label: item.id + " · " + op.integrity[item.id] + "/" + item.integrity })),
+        bases: [{ id: "home", label: copy.fleet.base, area: recovery, available: true }],
+      },
+      selectAircraft: (id) => setAircraftId(id as FrameId),
+      flightTelemetry: { airborne: Boolean(frame.flight), elapsedMs: frame.flight?.elapsedMs },
+      showBelief: inspection ? intel : (intel || debug) && state.fullView,
+      onClosePreview: inspection ? () => setInspection(undefined) : undefined,
+      canUseAiDebug: intel || debug,
+      toggleBelief: () => setState((current) => ({ ...current, fullView: !current.fullView })),
+      readOnly: Boolean(inspection || finished || (!frame.flight && !ready)),
+      dispatch: (action) => setState((current) => editRoute(current, frame.id, action)),
+      debrief: replay ? {
+        record: { nodeId: node.code, completedAt: mission.elapsedMs, intelAccessTier: op.intelTier, mission },
+        picker, onClose: returnToNetwork,
+      } : undefined,
+      controls: <>
+        <MissionControls missionType={node.type} status={running && !ready && airborne ? "RUNNING" : mission.status}
+          running={running} onReturn={returnToNetwork} canConfirm={dispatchable.length > 0}
+          onConfirm={active ? () => setState(confirmRoutes) : undefined}
+          onOpenDebrief={result?.success ? () => setReplay(op.mission) : undefined}>
+          {result && <p className="fleet-result">{copy.fleet.recoveries} {result.recoveries} · {copy.fleet.losses} {result.losses}</p>}
+          {result?.success && <p className="hint">{copy.campaign.effect[missionEffectKey(network.nodes, node)]}{copy.common.sentencePeriod}</p>}
+          {dispatchable.length > 0 && <p className="hint">{copy.fleet.confirmed} · {dispatchable.map((item) => item.id).join(", ")}</p>}
+        </MissionControls>
+        <CollapsibleSection title={copy.fleet.status} meta={finished ? op.frames.length
+          : (planning ? copy.fleet.planned + " " + dispatchable.length : copy.fleet.airborne + " " + airborne) + "/" + op.frames.length}>
+          {picker}
+          {awaitingRecovery && <p className="hint">{copy.fleet.awaitingRecovery}</p>}
+          {running && frame.phase === "lost" && !airborne && <p className="hint">{copy.fleet.selectReady}</p>}
+        </CollapsibleSection>
+        <ObjectivePanel mission={mission} lost={frame.phase === "lost"}
+          targets={targets.map((item) => ({
+            id: item.id, title: item.title[language === "zh" ? 0 : 1],
+            position: item.position, remaining: op.integrity[item.id], total: item.integrity,
+          }))} />
+      </>,
+    };
+  }
+
+  return <>
+    <FleetTerminal chapter={model} subtitle={language === "zh" ? "美国空军 // 河谷战场" : "U.S. AIR FORCE // VALLEY"} seed={state.seed} running={running}
+      simulation={simulation} view={view} onTutorial={tutorial.start} onReset={(seed) => {
+        if ((completed.length || failed.length || state.result) && !window.confirm(copy.fleet.restart)) return;
+        setState(freshCampaign(seed || "LIGHTNING"));
+        setInspection(undefined);
+        setReplay(undefined);
+        setSelected("survey");
+        setAircraftId("A-01");
+      }}
+      network={preview && <AirCampaignNetwork nodes={network.nodes} edges={network.edges} enemy={enemyFor(state)}
+        status={completed.includes("final") ? "VICTORY" : "ACTIVE"} selectedId={selected}
+        onSelect={(id) => setSelected(id as MissionId)} preview={preview.battlefield}
+        onLaunch={() => { setAircraftId("A-01"); setState((current) => prepare(current, selected)); }}
+        onPreview={() => { setAircraftId("A-01"); setInspection(preview); }}
+        onDebrief={state.debriefs[selected] ? () => {
+          setAircraftId(state.debriefs[selected]?.frames.find((frame) => frame.sorties)?.id ?? "A-01");
+          setReplay(selected);
+        } : undefined}
+      />} />
+    {tutorial.active && <MissionTutorial key={tutorial.session} mission={view?.mission} fleetReady={dispatchable.length > 0}
+      context={replay ? "DEBRIEF" : inspection ? "INTELLIGENCE" : result ? "RESULT"
+        : running ? "RUNNING" : active ? "PLANNING" : "CAMPAIGN"}
+      onDismiss={tutorial.onDismiss} onComplete={tutorial.onComplete} />}
+  </>;
+}
+
+createRoot(document.getElementById("root")!).render(<StrictMode><I18nProvider chapterTitle={chapterTitle}><ViewportScaler responsive><App /></ViewportScaler></I18nProvider></StrictMode>);

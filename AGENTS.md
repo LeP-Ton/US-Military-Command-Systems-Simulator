@@ -4,7 +4,7 @@
 
 - 系列门户为「美国军事指挥系统模拟器」（U.S. Military Command Systems Simulator）。六个军种目录使用 usa、usn、usaf、usmc、ussf、uscg，联合指挥单列 joint。各目录的 catalog.js 登记应用，apps/catalog.js 统一生成入口和发布路径。
 - L4 联合指挥放在 `apps/joint/command/`，L3 军种指挥放在 `apps/<军种>/command/`。同一装备系列的 L2 部队指挥与 L1 平台操作分别放在 `apps/<军种>/<装备>/tactical-command/` 和同级的终端目录。独立游戏在叶子目录维护自己的 package.json。
-- 根目录为 npm Workspaces 仓库。系列入口在 `portal/`，静态构建将三个篇章汇入根目录的 `dist/`。开发入口为 `npm run dev`，可用 `npm run dev:f117`、`npm run dev:f35a`、`npm run dev:f35b` 独立运行篇章。
+- 根目录为 npm Workspaces 仓库。系列入口在 `portal/`，静态构建将两代共五个游戏入口汇入根目录的 `dist/`。开发入口为 `npm run dev`，可用 `npm run dev:f117`、`npm run dev:f35a`、`npm run dev:f35b` 独立运行篇章。
 - 三个篇章均为 L2。F-117、F-35A 属于美国空军，F-35B 属于美国海军陆战队。F-117 的游戏规则见下文。F-35A 管理逐机航线与手动多轮出动。F-35B 管理基地、跨基地回收及当地保障。
 - `packages/sim-core/` 提供共享的确定性随机数。`packages/tactical/` 从 F-117 提供任务网络、战术界面、航点交互与敌方态势模拟。F-35 多机共用同一战场的天气和雷达，每架飞机分别维护航线、燃油和告警。各篇章独立定义任务目标与存档。
 - 三个篇章的巡航速度、满油航程、单次雷达发现倍率与最大载弹量统一配置在 `packages/tactical/src/config/aircraftProfiles.ts`，共用 `game/useMissionClock.ts` 的固定时钟，每模拟秒推进 60 步。`game/useSimulationSpeed.ts` 控制单位时间内执行的步数。战场默认 1×，仅开发模式在任务执行时开放倍速，倍率不写入存档。
@@ -16,6 +16,12 @@
 - F-35B 的 `src/baseSupport.ts` 独立维护基地启用、开线、库存调拨、回收位和整备规则。作战成败不得授予我方装备或设施升级。部署、开线、转场与作战共用时段预算，保障操作不占主线节点。
 - F-35 篇章在窄屏使用原始字号，任务节点重排为卡片，战术地图、操作面板和态势面板纵向滚动。F-35B 的规划草稿随战役存档按行动和飞机保存；回收位在实际派遣时预约。
 - 系列导航与本地运行方式见根目录 `README.md`。F-117 的中英文原设计文档现位于 `apps/usaf/f117/tactical-command/`。
+
+## 第二代探索
+
+- 代际沿用军种和装备目录。第二代 L2 入口位于 `apps/usaf/<装备>/tactical-command-v2/`，通过军种清单的 `generation: 2` 发布到 `v2/usaf/<装备>/`。运行命令为 `npm run dev:f117-v2` 和 `npm run dev:f35a-v2`。第一代原网址和旧链接保持不变。
+- `packages/tactical-v2/` 维护第二代地表、逐站遮蔽、传感器、模拟推进与地图。复用第一代稳定的战役、航线和界面模块。第一代不依赖第二代。两代进度、任务引导与复盘独立，语言偏好共用。
+- 第二代 F-117 山地、F-35A 河谷按任务种子生成，传感器与画布采样相同地表。普通视图的选站遮蔽分析只读玩家报告。下文第一代矩形地形和旧档兼容约定不适用于二代，二代差异见 `docs/game-mechanics.md`。
 
 ## F-117 篇章基本信息
 - 项目名称：`F-117 Tactical Command System`（中文名：`F-117 战术指挥系统`，包名：`f117-tactical-command-system`）。

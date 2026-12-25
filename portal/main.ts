@@ -28,8 +28,12 @@ const profiles: Record<string, {
   f35b: { model: "F-35B", alias: ["闪电 II", "Lightning II"], aircraft: 4, stages: 5 },
 };
 
-const services = groups.filter(group => group.systems.length > 0);
-const systems = services.flatMap(group => group.systems);
+function byGeneration(generation: number) {
+  return groups.map(group => ({ ...group, systems: group.systems.filter(app => (app.generation ?? 1) === generation) }))
+    .filter(group => group.systems.length > 0);
+}
+let services = byGeneration(1);
+let systems = services.flatMap(group => group.systems);
 const root = document.getElementById("root")!;
 let language = initialLanguage();
 let disposePreview: (() => void) | undefined;
@@ -44,7 +48,11 @@ function selectedIndex() {
 }
 
 function render() {
-  const title = t("美国军事指挥系统模拟器", "U.S. Military Command Systems Simulator");
+  const generation = location.hash.startsWith("#v2/") ? 2 : 1;
+  services = byGeneration(generation);
+  systems = services.flatMap(group => group.systems);
+  const title = generation === 2 ? t("美国军事指挥系统模拟器 2", "U.S. Military Command Systems Simulator II")
+    : t("美国军事指挥系统模拟器", "U.S. Military Command Systems Simulator");
   document.title = title;
   document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
   root.innerHTML = `
@@ -67,7 +75,11 @@ function render() {
     <main class="rail workspace">
       <nav class="directory" aria-labelledby="catalog">
         <h2 id="catalog">${icon("list")}${t("系统选择", "System select")}<span class="counter"></span></h2>
-        <div class="services">
+        <div class="editions" role="group" aria-label="${t("系统代际", "Generation")}">
+          <button data-edition="1" aria-pressed="${generation === 1}">${t("第一代 · 经典", "I · Classic")}</button>
+          <button data-edition="2" aria-pressed="${generation === 2}">${t("第二代 · 等高线", "II · Contours")}</button>
+        </div>
+        <div class="services" style="--count: ${systems.length}">
           ${services.map(group => `
             <section class="service">
               <h3>${icon(group.scope === "usaf" ? "air" : group.scope === "usmc" ? "marine" : "stages")}
@@ -155,7 +167,14 @@ root.addEventListener("click", async event => {
   const button = (event.target as Element).closest("button");
   if (!button) return;
   const { language: lang, index } = button.dataset;
-  if (lang) {
+  if (button.dataset.edition) {
+    const options = byGeneration(Number(button.dataset.edition)).flatMap(group => group.systems);
+    const current = systems[selectedIndex()];
+    const selected = options.find(app => app.equipment === current.equipment) ?? options[0];
+    history.replaceState(null, "", "#" + selected.route);
+    render();
+    root.querySelector<HTMLButtonElement>('.editions [aria-pressed="true"]')?.focus({ preventScroll: true });
+  } else if (lang) {
     language = lang === "en" ? "en" : "zh";
     try {
       localStorage.setItem(key, language);
@@ -194,7 +213,7 @@ document.addEventListener("keydown", event => {
   }
 });
 document.addEventListener("fullscreenchange", updateFullscreen);
-window.addEventListener("hashchange", () => select(selectedIndex()));
+window.addEventListener("hashchange", render);
 // 浏览器从往返缓存中恢复页面时，同步玩家在子系统里修改的语言。
 window.addEventListener("pageshow", event => {
   if (!event.persisted) return;

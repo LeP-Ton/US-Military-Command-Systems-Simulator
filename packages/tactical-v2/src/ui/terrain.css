@@ -1,0 +1,22 @@
+/* 控件留在地图边缘，窄屏时和图例一样进入正常布局。 */
+.map-label { color: #a6c6bb; text-shadow: 0 1px 3px #000; }
+.map-legend { color: #afcfc4; }
+.shadow-picker {
+  position: absolute; top: 34px; left: 18px; z-index: 3;
+  display: grid; gap: 6px; justify-items: start; font-size: 12px; color: #c1d9cf;
+}
+.shadow-picker label, .shadow-key {
+  display: flex; align-items: center; gap: 9px; padding: 4px 9px;
+  background: #071512ed; border: 1px solid #396153;
+}
+.shadow-picker select {
+  border: 0; border-left: 1px solid #396153; color: #eaca80; padding: 4px 6px;
+  background: #0d211c; font: inherit; cursor: pointer;
+}
+.shadow-key { pointer-events: none; font-size: 11px; }
+.shadow-key span::before {
+  content: ""; display: inline-block; margin-right: 5px; width: 14px; height: 8px; background: #48dbff99;
+}
+.shadow-key span + span::before { background: repeating-linear-gradient(135deg,#fad173 0 2px,transparent 2px 4px); }
+[data-compact] .shadow-picker { position: static; display: flex; flex-wrap: wrap; margin: 0 10px 6px; }
+[data-compact] .shadow-picker select { min-height: 30px; }
