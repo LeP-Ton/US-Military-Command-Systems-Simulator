@@ -573,7 +573,32 @@ describe("F-35A 机队战役", () => {
     expect(confirmRoutes(resumed)).toBe(resumed);
   });
 
-  it("全部飞机损失时结束任务，保留同一节点的重试机会", () => {
+  it("最后一次命中与全损同拍时判胜，刷新保留复盘，下一关仍有四架", () => {
+    const active = launchPlanned(freshCampaign(), "survey", frameIds);
+    const op = active.operation!;
+    op.positions[0] = { ...home };
+    op.integrity = { S1: 1, S2: 0 };
+    for (const frame of op.frames) frame.flight!.aircraft.fuelRemaining = 0.01;
+    const won = tick(active);
+    expect(won.result).toMatchObject({ success: true, recoveries: 0, losses: 4 });
+    expect(won.completed).toEqual(["survey"]);
+    expect(getIntelAccessTier(networkFor(won))).toBe(1);
+    const saved = restoreCampaign(JSON.parse(JSON.stringify(won)), 3)!;
+    expect(saved.debriefs.survey!.frames.every(frame => frame.phase === "lost")).toBe(true);
+    expect(saved.debriefs.survey!.battlefield.events.at(-1)?.type).toBe("MISSION_SUCCESS");
+    expect(prepare(saved, "service").operation!.frames.map(f => f.id)).toEqual(frameIds);
+  });
+
+  it("清空目标后等待在空飞机结算，即使无回收且另有待命机也成功", () => {
+    const active = launchPlanned(freshCampaign(), "survey", ["A-01"]);
+    active.operation!.integrity = { S1: 0, S2: 0 };
+    const pending = tick(active);
+    expect(pending.result).toBeNull();
+    pending.operation!.frames[0].flight!.aircraft.fuelRemaining = 0;
+    expect(tick(pending).result).toMatchObject({ success: true, recoveries: 0, losses: 1 });
+  });
+
+  it("目标未清且全部飞机损失时结束任务，保留同一节点的重试机会", () => {
     const initial = launchPlanned(freshCampaign(), "survey", frameIds);
     const lost: State = { ...initial, operation: {
       ...initial.operation!, frames: initial.operation!.frames.map((frame) => ({ ...frame, phase: "lost", flight: undefined })),

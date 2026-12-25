@@ -1,4 +1,4 @@
-import { advanceFleet, depart, fleetMissionSucceeded, fleetNetwork, fleetTargets, readyFrame, type FleetFrame, type SortiePhase } from "@usaf/fleet";
+import { advanceFleet, depart, f35aMissionOutcome, fleetNetwork, fleetTargets, readyFrame, type FleetFrame, type SortiePhase } from "@usaf/fleet";
 import {
   appendEvents, routeEditEvents, campaignEffects, createFlightPlan, createGameEvent, createSortie, editFlightPlan,
   getIntelAccessTier, hasTotalIntel, playable, prepareAirMission, recordOutcome, simulationStepSeconds,
@@ -162,8 +162,7 @@ export function endMission(state: State): State {
   return { ...state, ...recordOutcome(state, op.mission, false), operation: null, result: null };
 }
 
-function finish(state: State, op: Operation): State {
-  const success = fleetMissionSucceeded(op.frames, clearObjectives(op), op.recoveries);
+function finish(state: State, op: Operation, success: boolean): State {
   const event = createGameEvent(op.battlefield, success ? "MISSION_SUCCESS" : "MISSION_FAILED");
   const snapshot = { ...op, battlefield: { ...op.battlefield, events: appendEvents(op.battlefield, [event]) } };
   const next = { ...state, ...recordOutcome(state, op.mission, success) };
@@ -202,7 +201,6 @@ export function tick(state: State, dt = simulationStepSeconds): State {
     const events = battle.landings.map((frame) => createGameEvent(op.battlefield, "EXTRACTION", {}, frame.id));
     op.battlefield = { ...op.battlefield, events: appendEvents(op.battlefield, events) };
   }
-  if (op.frames.every((frame) => frame.phase === "lost")) return finish(state, op);
-  const airborne = op.frames.some((frame) => frame.flight);
-  return !airborne && clearObjectives(op) ? finish(state, op) : { ...state, operation: op };
+  const outcome = f35aMissionOutcome(op.frames, clearObjectives(op));
+  return outcome ? finish(state, op, outcome === "SUCCESS") : { ...state, operation: op };
 }

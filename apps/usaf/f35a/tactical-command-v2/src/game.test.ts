@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { confirmRoutes, editRoute, freshCampaign, home, prepare, previewOperation, tick, type State } from "./game";
+import {
+  confirmRoutes, editRoute, endMission, frameIds, freshCampaign, home, prepare, previewOperation, tick,
+  type FrameId, type State,
+} from "./game";
 import { restoreCampaign } from "./persistence";
 
 function plan() {
@@ -50,6 +53,125 @@ describe("二代机群", () => {
     expect(state.operation!.frames[0].flight?.attackedTargetIds).toEqual(["S1", "S2"]);
     for (let i = 0; i < 1200 && state.operation; i++) state = tick(state);
     expect(state.result?.success).toBe(true);
+    expect(state.roster).toEqual(frameIds);
+    expect(state.result?.reinforcement).toBeUndefined();
     expect(restoreCampaign(JSON.parse(JSON.stringify(state)))?.debriefs.survey?.battlefield.seed).toBe(op.battlefield.seed);
+  });
+});
+
+function reload(state: State) {
+  return restoreCampaign(JSON.parse(JSON.stringify(state)))!;
+}
+
+// 从最后一架飞机落地后的结算时刻开始，避免测试依赖某个随机战场的难度。
+function settle(state: State, losses: readonly FrameId[], cleared = true) {
+  const op = state.operation!;
+  op.status = "running";
+  if (cleared) for (const id of Object.keys(op.integrity)) op.integrity[id] = 0;
+  for (const frame of op.frames) {
+    if (losses.includes(frame.id)) frame.phase = "lost";
+  }
+  const returned = op.frames.find(f => f.phase === "ready");
+  if (returned) {
+    returned.sorties = 2;
+    op.recoveries = 2;
+  }
+  return tick(state);
+}
+
+describe("河谷战役编制", () => {
+  it("三机损失后保留幸存机，随后无损逐关补到满编，复盘保持原样", () => {
+    const won = settle(prepare(freshCampaign(), "survey"), ["A-01", "A-02", "A-03"]);
+    expect(won.result).toMatchObject({ success: true, recoveries: 2, losses: 3, reinforcement: "A-01" });
+    expect(won.roster).toEqual(["A-01", "A-04"]);
+    const saved = reload(reload(won));
+    expect(saved.roster).toEqual(won.roster);
+    expect(previewOperation(saved, "service").frames.map(f => f.id)).toEqual(won.roster);
+    const second = prepare(saved, "service");
+    expect(second.operation!.frames.map(f => f.id)).toEqual(won.roster);
+    expect(second.operation!.frames.every(f => f.phase === "ready" && f.sorties === 0)).toBe(true);
+    expect(second.operation!.recoveries).toBe(0);
+    const third = settle(second, []);
+    expect(third.roster).toEqual(["A-01", "A-02", "A-04"]);
+    const last = settle(prepare(third, "fusion"), []);
+    expect(last.roster).toEqual(frameIds);
+    expect(last.debriefs.survey!.frames.map(f => f.phase)).toEqual(["lost", "lost", "lost", "ready"]);
+    expect(last.debriefs.service!.frames).toHaveLength(2);
+    expect(prepare(last, "final").operation!.frames).toHaveLength(4);
+  });
+
+  it("全损同拍摧毁最后目标时判胜，只补一架，单机存档可重试并继续过关", () => {
+    const active = confirmRoutes(plan());
+    const op = active.operation!;
+    op.positions[0] = { ...home };
+    op.integrity = { S1: 1, S2: 0 };
+    for (const frame of op.frames) {
+      if (frame.flight) frame.flight.aircraft.fuelRemaining = 0.01;
+      else frame.phase = "lost";
+    }
+    const won = reload(tick(active));
+    expect(won.result).toMatchObject({ success: true, recoveries: 0, losses: 4, reinforcement: "A-01" });
+    expect(won.roster).toEqual(["A-01"]);
+    expect(won.debriefs.survey!.frames.every(f => f.phase === "lost")).toBe(true);
+    expect(won.debriefs.survey!.battlefield.events.at(-1)?.type).toBe("MISSION_SUCCESS");
+    const single = reload(prepare(won, "service"));
+    expect(single.operation!.frames.map(f => f.id)).toEqual(["A-01"]);
+    const failed = reload(settle(single, single.roster, false));
+    expect(failed.roster).toEqual(["A-01"]);
+    expect(failed.result?.success).toBe(false);
+    const retry = prepare(failed, "service");
+    expect(retry.operation!.frames).toHaveLength(1);
+    const next = settle(retry, []);
+    expect(next.roster).toEqual(["A-01", "A-02"]);
+    const final = prepare(settle(prepare(next, "fusion"), next.roster), "final");
+    expect(final.roster).toEqual(["A-01"]);
+    const victory = reload(settle(final, final.roster));
+    expect(victory.completed).toEqual(["survey", "service", "fusion", "final"]);
+    expect(victory.result).toMatchObject({ success: true, losses: 1, recoveries: 0 });
+  });
+
+  it("目标未清且机队全损时失败，重试和改选均恢复本关三机编制", () => {
+    const first = settle(prepare(freshCampaign(), "survey"), ["A-02", "A-03"]);
+    expect(first.roster).toEqual(["A-01", "A-02", "A-04"]);
+    const failed = reload(settle(prepare(first, "service"), first.roster, false));
+    expect(failed.result).toMatchObject({ success: false, losses: 3 });
+    expect(failed.result?.reinforcement).toBeUndefined();
+    expect(failed.result?.snapshot?.frames.every(f => f.phase === "lost")).toBe(true);
+    for (const id of ["service", "relay"] as const) {
+      const op = prepare(failed, id).operation!;
+      expect(op.frames.map(f => f.id)).toEqual(first.roster);
+      expect(op.frames.every(f => f.phase === "ready" && !f.flight)).toBe(true);
+      expect(Object.values(op.integrity).every(n => n > 0)).toBe(true);
+    }
+    const retried = settle(prepare(failed, "service"), ["A-04"]);
+    expect(retried.roster).toEqual(["A-01", "A-02", "A-03"]);
+    expect(retried.failed).toEqual([]);
+    expect(retried.completed).toEqual(["survey", "service"]);
+  });
+
+  it("减员后刷新保留在空状态，主动结束不发放增援，重开战役恢复四机", () => {
+    const first = settle(prepare(freshCampaign(), "survey"), ["A-01", "A-02", "A-03"]);
+    let state = prepare(first, "service");
+    state = editRoute(state, "A-04", { type: "ADD_WAYPOINT", position: { x: home.x + 90, y: home.y } });
+    state = tick(confirmRoutes(reload(state)));
+    state.operation!.frames[0].phase = "lost";
+    const saved = reload(state);
+    expect(saved.operation!.frames.map(f => f.phase)).toEqual(["lost", "outbound"]);
+    expect(saved.operation!.frames[1].flight).toBeDefined();
+    const aborted = endMission(saved);
+    expect(aborted.roster).toEqual(first.roster);
+    expect(prepare(aborted, "service").operation!.frames.map(f => f.id)).toEqual(first.roster);
+    expect(freshCampaign(first.seed).roster).toEqual(frameIds);
+  });
+
+  it("旧河谷存档按原四机编制继续任务，拒绝重复机号和编制不符的任务", () => {
+    const old = { ...tick(confirmRoutes(plan())), roster: undefined };
+    const saved = restoreCampaign(JSON.parse(JSON.stringify(old)))!;
+    expect(saved.roster).toEqual(frameIds);
+    expect(saved.operation!.frames).toEqual(old.operation!.frames);
+    expect(restoreCampaign({ ...saved, roster: ["A-01", "A-04"] })).toBeUndefined();
+    expect(restoreCampaign({ ...freshCampaign(), roster: [] })).toBeUndefined();
+    expect(restoreCampaign({ ...freshCampaign(), roster: ["A-01", "A-01"] })).toBeUndefined();
+    expect(restoreCampaign({ ...freshCampaign(), roster: ["A-01", "A-05"] })).toBeUndefined();
   });
 });

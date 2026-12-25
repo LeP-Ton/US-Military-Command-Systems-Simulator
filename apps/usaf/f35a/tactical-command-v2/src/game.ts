@@ -1,5 +1,5 @@
 import { stepFleet } from "@usaf/tactical-v2/fleet";
-import { depart, fleetMissionSucceeded, fleetNetwork, fleetTargets, readyFrame, type FleetFrame, type SortiePhase } from "@usaf/fleet";
+import { depart, f35aMissionOutcome, fleetNetwork, fleetTargets, readyFrame, type FleetFrame, type SortiePhase } from "@usaf/fleet";
 import {
   appendEvents, routeEditEvents, campaignEffects, createFlightPlan, createGameEvent, createSortie, editFlightPlan,
   getIntelAccessTier, hasTotalIntel, playable, prepareAirMission, recordOutcome, simulationStepSeconds,
@@ -28,14 +28,16 @@ export interface Operation {
 export interface State extends NetworkProgress<MissionId> {
   fullView: boolean;
   rules: "valley-1";
+  // 只在任务成功时推进。执行中的损失留在当前任务内，失败和改选都沿用本关初始编制。
+  roster: readonly FrameId[];
   debriefs: Partial<Record<MissionId, Operation>>;
   seed: string;
   operation: Operation | null;
-  result: { mission: MissionId; success: boolean; recoveries: number; losses: number; snapshot?: Operation; dismissed?: boolean } | null;
+  result: { mission: MissionId; success: boolean; recoveries: number; losses: number; reinforcement?: FrameId; snapshot?: Operation; dismissed?: boolean } | null;
 }
 
 export function freshCampaign(seed = "LIGHTNING"): State {
-  return { completed: [], failed: [], fullView: false, rules: "valley-1", debriefs: {}, seed, operation: null, result: null };
+  return { completed: [], failed: [], fullView: false, rules: "valley-1", roster: frameIds, debriefs: {}, seed, operation: null, result: null };
 }
 
 export function networkFor(state: NetworkProgress<MissionId>) {
@@ -59,7 +61,7 @@ export function previewOperation(state: State, id: MissionId): Operation {
     finalDefense, mission.objectives.map((spec) => spec.id), targetPlacement);
   return {
     mission: id, status: "planning", battlefield: { ...battlefield, terrain: [] }, origin: home, positions, intelTier,
-    frames: frameIds.map((id) => ({ ...readyFrame(id), plannedRoute: createFlightPlan(home, undefined, home) })),
+    frames: state.roster.map((id) => ({ ...readyFrame(id), plannedRoute: createFlightPlan(home, undefined, home) })),
     integrity: Object.fromEntries(mission.objectives.map((spec) => [spec.id, spec.integrity])),
     recoveries: 0,
   };
@@ -163,14 +165,17 @@ export function endMission(state: State): State {
   return { ...state, ...recordOutcome(state, op.mission, false), operation: null, result: null };
 }
 
-function finish(state: State, op: Operation): State {
-  const success = fleetMissionSucceeded(op.frames, clearObjectives(op), op.recoveries);
+function finish(state: State, op: Operation, success: boolean): State {
+  // 机号参与探测抽签。幸存机（含未出动的待命机）保留原编号，增援按编号填补一个空位。
+  const survivors = op.frames.filter(frame => frame.phase !== "lost").map(frame => frame.id);
+  const reinforcement = success ? frameIds.find(id => !survivors.includes(id)) : undefined;
   const event = createGameEvent(op.battlefield, success ? "MISSION_SUCCESS" : "MISSION_FAILED");
   const snapshot = { ...op, battlefield: { ...op.battlefield, events: appendEvents(op.battlefield, [event]) } };
   const next = { ...state, ...recordOutcome(state, op.mission, success) };
   const unlocked = success && missionFor(op.mission).type === "INTEL" && hasTotalIntel(getIntelAccessTier(networkFor(next)));
   return {
     ...next,
+    roster: success ? frameIds.filter(id => survivors.includes(id) || id === reinforcement) : state.roster,
     operation: null,
     fullView: state.fullView || unlocked,
     debriefs: success ? { ...state.debriefs, [op.mission]: snapshot } : state.debriefs,
@@ -178,7 +183,8 @@ function finish(state: State, op: Operation): State {
       mission: op.mission,
       success,
       recoveries: op.recoveries,
-      losses: op.frames.filter((frame) => frame.phase === "lost").length,
+      losses: op.frames.length - survivors.length,
+      reinforcement,
       snapshot: success ? undefined : snapshot,
     },
   };
@@ -209,7 +215,6 @@ export function tick(state: State, dt = simulationStepSeconds): State {
     ...current, frames, integrity, recoveries: current.recoveries + events.length,
     battlefield: { ...battle.field, events: appendEvents(battle.field, events) },
   };
-  if (op.frames.every((frame) => frame.phase === "lost")) return finish(state, op);
-  const airborne = op.frames.some((frame) => frame.flight);
-  return !airborne && clearObjectives(op) ? finish(state, op) : { ...state, operation: op };
+  const outcome = f35aMissionOutcome(op.frames, clearObjectives(op));
+  return outcome ? finish(state, op, outcome === "SUCCESS") : { ...state, operation: op };
 }

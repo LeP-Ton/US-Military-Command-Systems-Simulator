@@ -12,7 +12,7 @@ import "@usaf/tactical/styles.css";
 import "@usaf/tactical-v2/styles.css";
 import {
   canDispatch, confirmRoutes, dispatchableFrames, editRoute, endMission, enemyFor, fleetAlarm, freshCampaign,
-  model, networkFor, objectiveView, planFor, prepare, previewOperation, tick, type FrameId, type MissionId, type Operation,
+  frameIds, model, networkFor, objectiveView, planFor, prepare, previewOperation, tick, type FrameId, type MissionId, type Operation,
 } from "./game";
 import { restoreCampaign } from "./persistence";
 
@@ -28,7 +28,7 @@ function App() {
   const network = useMemo(() => networkFor({ completed, failed, legacyStages }), [completed, failed, legacyStages]);
   const nextMission = network.nodes.find(playable)?.id ?? "final";
   const [selected, setSelected] = useState<MissionId>(active?.mission ?? state.result?.mission ?? nextMission);
-  const [aircraftId, setAircraftId] = useState<FrameId>("A-01");
+  const [aircraftId, setAircraftId] = useState<FrameId>(active?.frames[0].id ?? state.roster[0]);
   const [inspection, setInspection] = useState<Operation>();
   const [replay, setReplay] = useState<MissionId>();
   const result = !active && !state.result?.dismissed ? state.result : null;
@@ -36,6 +36,11 @@ function App() {
     : result && (result.snapshot ?? state.debriefs[result.mission]));
   const running = active?.status === "running";
   const simulation = useBattleClock(running, setState, tick);
+  const strength = state.roster.length + "/" + frameIds.length;
+  const zh = language === "zh";
+  const subtitle = op || completed.includes("final")
+    ? (zh ? "美国空军 // 河谷战场" : "U.S. AIR FORCE // VALLEY")
+    : (zh ? "河谷战场 // 机队编制 " : "VALLEY // FLEET ") + strength;
   const preview = useMemo(() => op ? undefined : state.debriefs[selected] ?? previewOperation(state, selected), [op, state, selected]);
 
   function returnToNetwork() {
@@ -100,6 +105,10 @@ function App() {
           onConfirm={active ? () => setState(confirmRoutes) : undefined}
           onOpenDebrief={result?.success ? () => setReplay(op.mission) : undefined}>
           {result && <p className="fleet-result">{copy.fleet.recoveries} {result.recoveries} · {copy.fleet.losses} {result.losses}</p>}
+          {result && !completed.includes("final") && <p className="hint">
+            {result.reinforcement && <>{zh ? "补入 " : "Replacement "}{result.reinforcement} · </>}
+            {result.success ? (zh ? "下关编制 " : "Next fleet ") : (zh ? "重试编制 " : "Retry fleet ")}{strength}
+          </p>}
           {result?.success && <p className="hint">{copy.campaign.effect[missionEffectKey(network.nodes, node)]}{copy.common.sentencePeriod}</p>}
           {dispatchable.length > 0 && <p className="hint">{copy.fleet.confirmed} · {dispatchable.map((item) => item.id).join(", ")}</p>}
         </MissionControls>
@@ -119,22 +128,22 @@ function App() {
   }
 
   return <>
-    <FleetTerminal chapter={model} subtitle={language === "zh" ? "美国空军 // 河谷战场" : "U.S. AIR FORCE // VALLEY"} seed={state.seed} running={running}
+    <FleetTerminal chapter={model} subtitle={subtitle} seed={state.seed} running={running}
       simulation={simulation} view={view} onTutorial={tutorial.start} onReset={(seed) => {
         if ((completed.length || failed.length || state.result) && !window.confirm(copy.fleet.restart)) return;
         setState(freshCampaign(seed || "LIGHTNING"));
         setInspection(undefined);
         setReplay(undefined);
         setSelected("survey");
-        setAircraftId("A-01");
+        setAircraftId(frameIds[0]);
       }}
       network={preview && <AirCampaignNetwork nodes={network.nodes} edges={network.edges} enemy={enemyFor(state)}
         status={completed.includes("final") ? "VICTORY" : "ACTIVE"} selectedId={selected}
         onSelect={(id) => setSelected(id as MissionId)} preview={preview.battlefield}
-        onLaunch={() => { setAircraftId("A-01"); setState((current) => prepare(current, selected)); }}
-        onPreview={() => { setAircraftId("A-01"); setInspection(preview); }}
+        onLaunch={() => { setAircraftId(state.roster[0]); setState((current) => prepare(current, selected)); }}
+        onPreview={() => { setAircraftId(preview.frames[0].id); setInspection(preview); }}
         onDebrief={state.debriefs[selected] ? () => {
-          setAircraftId(state.debriefs[selected]?.frames.find((frame) => frame.sorties)?.id ?? "A-01");
+          setAircraftId(preview.frames.find((frame) => frame.sorties)?.id ?? preview.frames[0].id);
           setReplay(selected);
         } : undefined}
       />} />

@@ -38,6 +38,14 @@ export function recallFleet<F extends FleetFrame>(
     : frame);
 }
 
+// 两代 F-35A 共用。等待在空架次结束以收齐损失和复盘，命中与全损同拍时优先判定目标。
+export function f35aMissionOutcome(frames: readonly FleetFrame[], allCleared: boolean) {
+  if (frames.some(frame => frame.flight)) return undefined;
+  if (allCleared) return "SUCCESS";
+  return frames.every(frame => frame.phase === "lost") ? "FAILED" : undefined;
+}
+
+// F-35B 的基地战役仍要求有回收记录且保有飞机。
 export function fleetMissionSucceeded(frames: readonly FleetFrame[], allCleared: boolean, recoveries: number) {
   return allCleared && recoveries > 0 && frames.some((frame) => frame.phase !== "lost");
 }

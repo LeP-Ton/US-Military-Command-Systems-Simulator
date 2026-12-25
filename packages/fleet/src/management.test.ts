@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { createFleetBattlefield, createFlightPlan, createSortie } from "@usaf/tactical";
-import { advanceFleet, depart, readyFrame, recallFleet, scheduleService, type FleetFrame, type ServiceFrame } from "./management";
+import { advanceFleet, depart, f35aMissionOutcome, fleetMissionSucceeded, readyFrame, recallFleet, scheduleService, type FleetFrame, type ServiceFrame } from "./management";
 import type { Sortie } from "@usaf/tactical";
 
 describe("公共机群管理", () => {
+  it("全损且目标全毁时只有 F-35A 判胜，F-35B 仍需回收和幸存机", () => {
+    const lost: FleetFrame[] = [{ ...readyFrame("01"), phase: "lost" }];
+    expect(f35aMissionOutcome(lost, true)).toBe("SUCCESS");
+    expect(f35aMissionOutcome(lost, false)).toBe("FAILED");
+    expect(f35aMissionOutcome([readyFrame("01")], false)).toBeUndefined();
+    expect(fleetMissionSucceeded(lost, true, 1)).toBe(false);
+    expect(fleetMissionSucceeded([readyFrame("01")], true, 0)).toBe(false);
+  });
+
   it("沿途攻击只对启用它的架次生效，指定其他目标或转场不会误击", () => {
     const point = { x: 150, y: 500 };
     const frames = ["指定目标", "转场", "沿途攻击"].map((id) => depart<FleetFrame<Sortie>>(

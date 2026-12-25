@@ -11,6 +11,12 @@ const count = Number(process.argv[2] ?? 64);
 const threads = Number(process.argv[3] ?? 5);
 const offset = Number(process.argv[4] ?? 0);
 const modes = (process.argv[5] ?? "classic,contours,flat,flatClassic,preview,reports").split(",");
+// 第六个参数可选。传入机队补充方案后，只比较二代 F-35A，默认实验仍覆盖两代。
+const policies = process.argv[6]?.split(",");
+if (policies) {
+  assert(modes.every(m => ["contours", "preview", "reports"].includes(m)));
+  assert(policies.every(p => ["full", "carry", "floor2", "floor3", "plus1"].includes(p)));
+}
 assert([count, threads, offset].every(Number.isInteger) && count > 0 && threads > 0 && offset >= 0);
 assert(modes.every(m => ["classic", "contours", "flat", "flatClassic", "preview", "reports"].includes(m)));
 
@@ -53,14 +59,15 @@ function instrument() {
 }
 
 // 此函数在隔离线程执行。通过固定相同关卡顺序和同一套航点编辑命令做配对比较。
-function simulate(job, solo, fleet, dt, preview) {
-  const { seed, model, mode, index } = job;
+function simulate(job, solo, fleet, dt, preview, cache) {
+  const { seed, model, mode, index, policy } = job;
   globalThis.flat = mode === "flat" || mode === "flatClassic";
   const classic = mode === "classic" || mode === "flatClassic";
   const single = model === "F117";
   const api = (single ? solo : fleet)[Number(!classic)];
   const ensure = (truth, msg) => { if (!truth) throw Error(seed + " " + msg); };
   let state = single ? api.createRun(seed) : api.freshCampaign(seed);
+  let roster = policy && api.frameIds;
   const attempts = [];
   let cleared = 0;
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -139,8 +146,14 @@ function simulate(job, solo, fleet, dt, preview) {
     act({ type: "RETURN_CAMPAIGN" });
   }
   function flyFleet(node, m) {
+    // 补一架直接走正式战役。其他实验只替换编制，无参数时两代都按满编对照。
+    if (!classic && policy !== "plus1") state = { ...state, roster: roster || api.frameIds };
     state = api.prepare(state, node.id);
     ensure(state.operation?.mission === node.id, "机群节点错误");
+    if (policy) {
+      m.start = state.operation.frames.map(f => f.id);
+      ensure(m.start.join() === roster.join() && m.start.length > 0, "开局编制错误");
+    }
     m.field = state.operation.battlefield.seed;
     const choose = planner(state.operation.battlefield, m);
     while (state.operation) {
@@ -183,6 +196,12 @@ function simulate(job, solo, fleet, dt, preview) {
     m.lost = state.result.losses;
     m.recovered = state.result.recoveries;
     const snap = state.result.snapshot ?? state.debriefs[node.id];
+    if (policy) {
+      m.end = snap.frames.filter(f => f.phase !== "lost").map(f => f.id);
+      m.destroyedAll = Object.values(snap.integrity).every(n => n <= 0);
+      ensure(m.start.length - m.lost === m.end.length, "编制与损失不符");
+      ensure(m.win === m.destroyedAll, "任务判定错误");
+    }
     m.fuel = snap.frames.filter(f => f.phase === "lost" && f.parked.fuelRemaining <= 0).length;
     ensure(m.sorties === m.lost + m.recovered, "回收与损失不守恒");
   }
@@ -194,15 +213,39 @@ function simulate(job, solo, fleet, dt, preview) {
     for (let retry = 0; retry < 2; retry++) {
       const m = globalThis.counters = { stage, node: node.id, type: node.type, retry,
         steps: 0, waves: 0, sorties: 0, scans: 0, covered: 0, contacts: 0, prevented: 0, bare: 0, effective: 0 };
-      if (single) flySolo(node, m); else flyFleet(node, m);
+      if (!policy) {
+        if (single) flySolo(node, m); else flyFleet(node, m);
+      } else {
+        // 仅在同一代码、规划方式和节点路径内复用相同编制的尝试。游戏从已完成节点派生收益。
+        const key = [node.id, retry, ...roster].join("/");
+        const prior = cache.get(key);
+        if (prior) {
+          Object.assign(m, prior.attempt);
+          state = { ...prior.state, debriefs: { ...state.debriefs,
+            ...(m.win ? { [node.id]: prior.state.debriefs[node.id] } : {}) } };
+        } else {
+          flyFleet(node, m);
+          cache.set(key, { attempt: m, state });
+        }
+        // 失败只消耗重试机会，成功才更新下一关的编制。补充按原机号顺序填空。
+        if (m.win) {
+          const n = m.end.length;
+          const required = { full: 4, carry: n, floor2: Math.max(2, n),
+            floor3: Math.max(3, n), plus1: Math.min(4, n + 1) }[policy];
+          const extra = api.frameIds.filter(id => !m.end.includes(id)).slice(0, required - n);
+          roster = api.frameIds.filter(id => m.end.includes(id) || extra.includes(id));
+        }
+        if (policy === "plus1") ensure(state.roster.join() === roster.join(), "正式编制与模拟预期不符");
+      }
       ensure(m.scans >= m.covered && m.effective <= m.bare + 1e-7, "计数异常");
       attempts.push(m);
       if (m.win) { cleared++; break; }
     }
-    if (cleared !== stage + 1) break;
+    // 纯继承对照组没有增援，若全损过关就无法执行下一关。
+    if (cleared !== stage + 1 || roster?.length === 0) break;
   }
   ensure((cleared === 4) === (single ? state.status === "VICTORY" : state.completed.includes("final")), "胜利状态不符");
-  return { ...job, cleared, attempts };
+  return { ...job, ...(single ? {} : { victoryRule: "objectives" }), cleared, attempts };
 }
 
 const runner = `
@@ -216,7 +259,12 @@ const runner = `
   import { terrainFor } from "./packages/tactical-v2/src/domain/terrain";
   import { simulationStepSeconds } from "@usaf/tactical";
   const simulate = ${simulate.toString()};
-  parentPort.on("message", job => parentPort.postMessage(simulate(job, [{ createRun, gameReducer }, solo2], [fleet1, fleet2], simulationStepSeconds, { ...shadow, terrainFor })));
+  parentPort.on("message", ({ policies, ...job }) => {
+    const cache = new Map();
+    const run = trial => simulate(trial, [{ createRun, gameReducer }, solo2], [fleet1, fleet2],
+      simulationStepSeconds, { ...shadow, terrainFor }, cache);
+    parentPort.postMessage(policies ? policies.map(policy => run({ ...job, policy })) : [run(job)]);
+  });
 `;
 const bundle = await build({ stdin: { contents: runner, resolveDir: process.cwd() }, bundle: true, write: false,
   platform: "node", format: "cjs", loader: { ".png": "dataurl" }, jsx: "automatic",
@@ -224,11 +272,13 @@ const bundle = await build({ stdin: { contents: runner, resolveDir: process.cwd(
 const queue = [];
 for (let i = offset; i < offset + count; i++) {
   const seed = i ? "CAP-" + String(i).padStart(3, "0") : "LIGHTNING";
-  for (const model of ["F117", "F35A"]) for (const mode of modes) queue.push({ index: i, seed, model, mode });
+  for (const model of policies ? ["F35A"] : ["F117", "F35A"]) {
+    for (const mode of modes) queue.push({ index: i, seed, model, mode, policies });
+  }
 }
 for (let i = 0; i < threads; i++) {
   const worker = new Worker(bundle.outputFiles[0].text, { eval: true });
   const next = () => queue.length ? worker.postMessage(queue.shift()) : worker.terminate();
-  worker.on("message", row => { console.log(JSON.stringify(row)); next(); });
+  worker.on("message", rows => { for (const row of rows) console.log(JSON.stringify(row)); next(); });
   next();
 }
