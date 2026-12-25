@@ -1,0 +1,19 @@
+packages/tactical-v2/src/ui/weatherLayer.ts
+  s_4a39f47d5f0b1e::t_8b255769074dd1 11-14,47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "f76783ffaa6fe7dbcc60f6038887451c078fcf90",
+  "prompts": {},
+  "sessions": {
+    "s_4a39f47d5f0b1e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab04-066e-7ee3-939d-0ba07a8304cb",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "liaopengtaolpt_v <liaopengtaolpt_v@didiglobal.com>"
+    }
+  }
+}
