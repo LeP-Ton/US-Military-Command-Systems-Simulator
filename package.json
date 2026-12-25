@@ -10,7 +10,9 @@
   ],
   "scripts": {
     "dev": "vite",
+    "dev:f117-v2": "npm run dev -w @usaf/f117-v2",
     "dev:f117": "npm run dev -w f117-tactical-command-system",
+    "dev:f35a-v2": "npm run dev -w @usaf/f35a-v2",
     "dev:f35a": "npm run dev -w @usaf/f35a",
     "dev:f35b": "npm run dev -w @usmc/f35b",
     "typecheck": "tsc --noEmit && npm run typecheck --workspaces --if-present",
