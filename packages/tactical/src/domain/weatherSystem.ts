@@ -95,3 +95,6 @@ export function generateWeatherForecast(
     };
   }));
 }
+
+// 二代在同一演化周期内插值，复用两代的天气端点参数。
+export { weatherCycle, speedFactors, kindFactor };

@@ -1,3 +1,5 @@
+import { weatherPhase } from "../domain/weatherPhase";
+import { weatherAppearance } from "./weatherLayer";
 import { landmarks, terrainFor } from "../domain/terrain";
 import type { MissionSession } from "../../../tactical/src/domain/types";
 import { useI18n } from "../../../tactical/src/i18n/I18n";
@@ -88,12 +90,16 @@ export function MapElementPanel({ mission, showBelief, selection, onSelectionCha
               <span>X {x} / Y {1000 - y}</span>
             </button>
           ))}
-          {mission.weather.map((weather) => (
-            <button key={weather.id} className={buttonClass({ kind: "WEATHER", id: weather.id })} onClick={() => select({ kind: "WEATHER", id: weather.id })}>
-              <strong>{weather.id} · {copy.enums.weatherKind[weather.kind]}</strong>
-              <span>{copy.mapElements.signalAttenuation} {((1 - weather.detectionFactor) * 100).toFixed(0)}% · {copy.mapElements.dynamicWeatherCell}</span>
-            </button>
-          ))}
+          {mission.weather.map(weather => {
+            const phase = weatherPhase(weather, mission.elapsedMs);
+            const { ink, name } = weatherAppearance(phase, copy.enums.weatherKind);
+            return (
+              <button key={weather.id} className={buttonClass({ kind: "WEATHER", id: weather.id })} onClick={() => select({ kind: "WEATHER", id: weather.id })}>
+                <strong style={{ color: ink }}>{weather.id} · {name}</strong>
+                <span>{copy.mapElements.signalAttenuation} {((1 - phase.detection) * 100).toFixed(0)}% · {copy.mapElements.dynamicWeatherCell}</span>
+              </button>
+            );
+          })}
         </div>
       </CollapsibleSection>
 

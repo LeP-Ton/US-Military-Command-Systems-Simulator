@@ -9,7 +9,7 @@ interface Flight { id: string; sortie: Sortie }
 export function stepFleet(field: MissionSession, inputs: readonly Flight[], targets: readonly MissionTarget[], dt: number) {
   const model = "F-35A";
   const motions = inputs.map((input) => {
-    const { aircraft, route } = advanceFlight(input.sortie.aircraft, input.sortie.route, field.weather, dt, model);
+    const { aircraft, route } = advanceFlight(input.sortie.aircraft, input.sortie.route, field, dt, model);
     const target = targets.find(item => !input.sortie.attackedTargetIds.includes(item.id) && canStrike(aircraft, item));
     const elapsedMs = (input.sortie.elapsedMs ?? 0) + dt * 1000;
     return { ...input, sortie: { ...input.sortie, aircraft, route, elapsedMs }, target, hit: Boolean(target) };

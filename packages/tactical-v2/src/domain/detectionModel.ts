@@ -1,5 +1,7 @@
+import { weatherPhase } from "./weatherPhase";
+import { inWeather } from "./weatherMosaic";
 import { terrainFactor as visibility, type HeightField } from "./terrain";
-import { angleDifference, bearingDegrees, isInsideEnvironmentArea, type DetectionFactors } from "../../../tactical/src/domain/detectionModel";
+import { angleDifference, bearingDegrees, type DetectionFactors } from "../../../tactical/src/domain/detectionModel";
 import { gameConfig } from "../../../tactical/src/config/gameConfig";
 import type { AircraftState, RadarState, WeatherCell } from "../../../tactical/src/domain/types";
 import { radarTypeProfiles } from "../../../tactical/src/domain/radarTypes";
@@ -10,6 +12,7 @@ export function calculateDetectionFactors(
   aircraft: AircraftState,
   terrain: HeightField,
   weather: WeatherCell[],
+  elapsedMs: number,
 ): DetectionFactors {
   const distance = Math.hypot(
     aircraft.position.x - radar.position.x,
@@ -38,8 +41,8 @@ export function calculateDetectionFactors(
   const aspectFactor = 0.38 + sideExposure * 0.92;
   const terrainFactor = visibility(terrain, radar.position, aircraft.position);
   const weatherFactor = weather
-    .filter((zone) => isInsideEnvironmentArea(aircraft, zone))
-    .reduce((factor, zone) => factor * zone.detectionFactor, 1);
+    .filter((zone) => inWeather(aircraft.position, zone, terrain, elapsedMs))
+    .reduce((factor, zone) => factor * weatherPhase(zone, elapsedMs).detection, 1);
   const probability = Math.min(
     0.95,
     gameConfig.radar.baseDetectionProbability * profile.detectionProbabilityMultiplier

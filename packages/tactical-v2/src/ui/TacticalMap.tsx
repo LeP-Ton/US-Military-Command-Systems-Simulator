@@ -1,3 +1,4 @@
+import { drawWeatherLayer } from "./weatherLayer";
 import { landmarks, terrainFor } from "../domain/terrain";
 import { visibleSites } from "../domain/shadow";
 import { contourMap, markRoute, shadowMap } from "./contours";
@@ -142,17 +143,7 @@ function resolveSelectionHighlight(
     const peak = landmarks(terrainFor(mission.seed, overlay?.aircraftLabel)).find(item => item.id === selection.id);
     return peak && createCircleHighlight(peak, 32);
   }
-  if (selection.kind === "WEATHER") {
-    const weather = mission.weather.find((item) => item.id === selection.id);
-    return weather
-      ? {
-          x: weather.x - 8,
-          y: weather.y - 8,
-          width: weather.width + 16,
-          height: weather.height + 16,
-        }
-      : undefined;
-  }
+  if (selection.kind === "WEATHER") return undefined;
 
   const radarPosition = showBelief
     ? mission.radars.find((radar) => radar.id === selection.id)?.position
@@ -266,48 +257,6 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
           context.fillRect(x, y, cellWidth, cellHeight);
         });
       }
-
-      const weatherColors = {
-        CLOUD: ["rgba(96, 130, 135, 0.16)", "rgba(118, 155, 158, 0.4)"],
-        RAIN: ["rgba(62, 105, 132, 0.2)", "rgba(82, 143, 176, 0.52)"],
-        STORM: ["rgba(91, 78, 126, 0.27)", "rgba(151, 126, 180, 0.62)"],
-        FOG: ["rgba(142, 154, 150, 0.17)", "rgba(178, 190, 184, 0.42)"],
-      } as const;
-      mission.weather.forEach((weather) => {
-        const [fill, stroke] = weatherColors[weather.kind];
-        context.fillStyle = fill;
-        context.strokeStyle = stroke;
-        context.lineWidth = 1 / metrics.scale;
-        context.setLineDash([7 / metrics.scale, 6 / metrics.scale]);
-        context.fillRect(weather.x, weather.y, weather.width, weather.height);
-        context.strokeRect(weather.x, weather.y, weather.width, weather.height);
-        context.setLineDash([]);
-        context.fillStyle = "#819a9c";
-        context.font = "bold 14px monospace";
-        context.fillText(copy.enums.weatherKind[weather.kind], weather.x + 9, weather.y + 19);
-      });
-
-      // 出动前预报使用任务绝对时刻；执行中仅保留尚未到达的预测轮廓。
-      if (editable) mission.weatherForecast
-        .filter((forecast) => forecast.horizonSeconds * 1000 > mission.elapsedMs)
-        .forEach((forecast) => {
-        context.save();
-        context.setLineDash([3 / metrics.scale, 9 / metrics.scale]);
-        context.strokeStyle = forecast.confidence === "高"
-          ? "rgba(105, 180, 190, 0.46)"
-          : forecast.confidence === "中" ? "rgba(105, 180, 190, 0.3)" : "rgba(105, 180, 190, 0.18)";
-        context.lineWidth = 1 / metrics.scale;
-        context.strokeRect(
-          forecast.estimatedPosition.x,
-          forecast.estimatedPosition.y,
-          forecast.estimatedSize.width,
-          forecast.estimatedSize.height,
-        );
-        context.fillStyle = "rgba(117, 177, 181, 0.65)";
-        context.font = "9px monospace";
-        context.fillText(`${copy.common.taskTimePrefix}${forecast.horizonSeconds}${copy.common.secondsUnit} ${copy.enums.weatherKind[forecast.kind]}`, forecast.estimatedPosition.x + 5, forecast.estimatedPosition.y + 12);
-        context.restore();
-      });
 
       const recoveryAreas = overlay?.bases ?? [{ area: mission.extractionArea, label: copy.canvas.extraction, available: true }];
       for (const { area: extractionArea, label, available } of recoveryAreas) {
@@ -537,12 +486,12 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
         context.restore();
       }
 
+      const pulseOpacity = reduceMotion ? 0.78 : getSelectionPulseOpacity(timestampMs);
       const selectionHighlight = mapSelection
         ? resolveSelectionHighlight(mission, mapSelection, showBelief, overlay)
         : undefined;
       if (selectionHighlight) {
         context.save();
-        const pulseOpacity = reduceMotion ? 0.78 : getSelectionPulseOpacity(timestampMs);
         const cornerSegments = getSelectionCornerSegments(
           selectionHighlight,
           7 / metrics.scale,
@@ -562,6 +511,9 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
         context.stroke();
         context.restore();
       }
+      // 天气是最后绘制的地图图层，沿用地图坐标，不参与指针命中。
+      drawWeatherLayer(context, mission, field, metrics.scale, copy.enums.weatherKind, editable, obstacles,
+        mapSelection?.kind === "WEATHER" ? mapSelection.id : undefined, pulseOpacity);
       context.restore();
     };
 

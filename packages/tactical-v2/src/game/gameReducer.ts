@@ -24,7 +24,7 @@ export function gameReducer(state: RunState, action: GameAction): RunState {
   const mission = state.currentMission;
   if (!mission) return state;
   if (mission.status !== "RUNNING") return state;
-  const result = advanceFlight(mission.aircraft, mission.route, mission.weather, action.deltaSeconds, "F-117");
+  const result = advanceFlight(mission.aircraft, mission.route, mission, action.deltaSeconds, "F-117");
   const aircraft = result.aircraft;
   const autoAttack = canAttackTarget({ ...mission, aircraft });
   const target = autoAttack ? { ...mission.target, destroyed: true } : mission.target;

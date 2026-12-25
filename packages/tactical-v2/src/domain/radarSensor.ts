@@ -53,7 +53,7 @@ export function advanceRadarTracks(
       accumulator -= effectiveScanInterval;
       scanCount += 1;
       for (const { aircraft, aircraftId, model = "F-117" } of tracks) {
-        const factors = calculateDetectionFactors(nextRadar, aircraft, terrainFor(missionSeed, model), weather);
+        const factors = calculateDetectionFactors(nextRadar, aircraft, terrainFor(missionSeed, model), weather, timestamp);
         const signature = aircraftId === undefined ? "" : `:${aircraftId}`;
         const random = new SeededRandom(`${missionSeed}:${radar.id}:${scanCount}${signature}`);
         // 机型倍率只参与发现判定，接触置信度继续使用基础探测概率。

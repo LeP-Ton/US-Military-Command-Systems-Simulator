@@ -1,6 +1,7 @@
 import { aircraftProfiles } from "../../../../tactical/src/config/aircraftProfiles";
 import type { ReactNode } from "react";
-import { getWeatherSpeedFactor } from "../../../../tactical/src/domain/weatherSystem";
+import { terrainFor } from "../../domain/terrain";
+import { mosaicSpeedFactor } from "../../domain/weatherMosaic";
 import { simulationToMapPosition } from "../../../../tactical/src/domain/mapCoordinates";
 import type { MissionNodeType, MissionSession } from "../../../../tactical/src/domain/types";
 import type { GameAction } from "../../game/gameReducer";
@@ -49,7 +50,9 @@ export function MissionWorkspace(props: MissionWorkspaceProps) {
   const activeWaypoint = grounded ? undefined : mission.route.waypoints[mission.route.activeWaypointIndex];
   const recentEvents = mission.events.slice(-5).reverse();
   const visibleRadarIntel = mission.radarIntel.filter((report) => report.level !== "UNKNOWN");
-  const weatherSpeedFactor = grounded ? 1 : getWeatherSpeedFactor(mission.aircraft.position, mission.weather);
+  const weatherSpeedFactor = grounded ? 1 : mosaicSpeedFactor(
+    mission.aircraft.position, mission.weather, terrainFor(mission.seed, props.overlay?.aircraftLabel), mission.elapsedMs,
+  );
   const aircraftMapPosition = simulationToMapPosition(mission.aircraft.position);
 
   return <TacticalWorkspace

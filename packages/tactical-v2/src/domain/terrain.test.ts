@@ -23,8 +23,8 @@ describe("二代高程与遮蔽", () => {
     const m = createRun().currentMission!;
     const radar = { ...m.radars[0], position: west, sweepAngleDegrees: 90, range: 500 };
     const plane = { ...m.aircraft, position: valley, headingDegrees: 90 };
-    const clear = calculateDetectionFactors(radar, plane, { elevation: () => 0 }, []);
-    const masked = calculateDetectionFactors(radar, plane, ridge, []);
+    const clear = calculateDetectionFactors(radar, plane, { elevation: () => 0 }, [], 0);
+    const masked = calculateDetectionFactors(radar, plane, ridge, [], 0);
     expect(masked.probability).toBeGreaterThan(0);
     expect(masked.probability).toBeCloseTo(clear.probability * .3);
   });
