@@ -1,0 +1,21 @@
+{
+  "name": "@usaf/tactical-v3",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/satellite.ts",
+    "./styles.css": "./src/satellite.css"
+  },
+  "dependencies": {
+    "@usaf/sim-core": "0.1.0",
+    "@usaf/tactical-v2": "0.1.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^2.1.9"
+  }
+}

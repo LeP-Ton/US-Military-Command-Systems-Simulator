@@ -104,3 +104,12 @@ it("同一行动代码的山地与河谷分开缓存，机群重复取用同一�
     expect(Math.max(...heights)).toBeGreaterThan(20);
   }
 });
+
+it("两代山地战役分别保存，第三代不回退读取第二代", () => {
+  localStorage.removeItem("f117-tactical-command-system-v3:run:v1");
+  saveRunProgress(createRun("RIDGE"));
+  expect(loadRunProgress(3)).toBeUndefined();
+  saveRunProgress(createRun("ORBIT"), 3);
+  expect(loadRunProgress()?.seed).toBe("RIDGE");
+  expect(loadRunProgress(3)?.seed).toBe("ORBIT");
+});

@@ -41,7 +41,7 @@ const projections = new WeakMap<WeatherForecast, WeatherCell>();
 export function drawWeatherLayer(
   ctx: CanvasRenderingContext2D, mission: Pick<MissionSession, "weather" | "weatherForecast" | "elapsedMs">,
   terrain: HeightField, scale: number, names: Record<WeatherKind, string>, showForecast: boolean,
-  obstacles: RouteObstacle[], selectedId: string | undefined, pulse: number,
+  obstacles: RouteObstacle[], selectedId: string | undefined, pulse: number, satellite = false,
 ) {
   const { width, height } = gameConfig.world;
   if (scale <= 0) return;
@@ -57,7 +57,7 @@ export function drawWeatherLayer(
   // 优先放置实况名称。避开飞机、目标、航点、雷达和已放置的天气标签。
   function label(box: Bounds, ink: string, text: string, forecast = false) {
     if (box.x >= width || box.y >= height || box.x + box.width <= 0 || box.y + box.height <= 0) return;
-    const size = forecast ? 9 : 11;
+    const size = satellite ? (forecast ? 10 : 12) : (forecast ? 9 : 11);
     ctx.font = `${forecast ? "500" : "bold"} ${size / scale}px monospace`;
     const w = ctx.measureText(text).width * scale;
     const cx = (box.x + box.width / 2) * scale;
@@ -68,7 +68,11 @@ export function drawWeatherLayer(
       const x = Math.max(4, Math.min(cx - w / 2, width * scale - w - 4));
       if (y < size || y > height * scale - size || obstacles.some(b =>
         x + w + 4 > b.x && x - 4 < b.x + b.width && y + size / 2 + 3 > b.y && y - size / 2 - 3 < b.y + b.height)) continue;
-      ctx.globalAlpha = forecast ? .72 : .96;
+      if (satellite && !forecast) {
+        ctx.fillStyle = "rgba(4, 17, 24, .78)";
+        ctx.fillRect((x - 3) / scale, (y - size / 2 - 2) / scale, (w + 6) / scale, (size + 4) / scale);
+      }
+      ctx.globalAlpha = forecast ? (satellite ? .88 : .72) : .96;
       ctx.lineWidth = (forecast ? 2.5 : 3.5) / scale;
       ctx.strokeStyle = "#061311";
       ctx.fillStyle = ink;
@@ -117,8 +121,8 @@ export function drawWeatherLayer(
         const center = { x: cell.x + (col + .5) * dx, y: cell.y + (row + .5) * dy };
         const overlap = visible.some(other => other !== cell && inWeather(center, other, terrain, elapsedMs));
         ctx.fillStyle = selected ? palette.ink : colors[level];
-        const opacity = palette.opacity * strength * (.18 + .82 * level / weatherLevels);
-        ctx.globalAlpha = Math.min(.38, opacity + (selected ? pulse * .10 : 0)) * (overlap ? .66 : 1);
+        const opacity = palette.opacity * strength * (.18 + .82 * level / weatherLevels) * (satellite ? 1.24 : 1);
+        ctx.globalAlpha = Math.min(satellite ? .43 : .38, opacity + (selected ? pulse * .10 : 0)) * (overlap ? .66 : 1);
       }
       ctx.fillRect(xs[col], ys[row], xs[col + 1] - xs[col], ys[row + 1] - ys[row]);
     });

@@ -12,11 +12,10 @@ import { MissionWorkspace } from "./workspaces/MissionWorkspace";
 import { TerminalTopbar } from "../../../tactical/src/ui/TerminalTopbar";
 import { MissionTutorial, useMissionTutorial, type TutorialContext } from "../../../tactical/src/ui/MissionTutorial";
 import { useI18n } from "../../../tactical/src/i18n/I18n";
+import { useEdition } from "../edition";
+import { runPrefix } from "../game/gamePersistence";
 
-const workspaceViewStorageKey = "f117-tactical-command-system-v2:view:v1";
-const tutorialStorageKey = "f117-tactical-command-system-v2:mission-tutorial:v1";
-
-function loadCampaignView(missionStatus: string | undefined): boolean {
+function loadCampaignView(workspaceViewStorageKey: string, missionStatus: string | undefined): boolean {
   if (missionStatus === "RUNNING") return false;
   try {
     const savedView = localStorage.getItem(workspaceViewStorageKey);
@@ -30,11 +29,14 @@ function loadCampaignView(missionStatus: string | undefined): boolean {
 
 export function App() {
   const { copy, language } = useI18n();
-  const { state, dispatch, simulation } = useGameController();
+  const { generation } = useEdition();
+  const workspaceViewStorageKey = runPrefix(generation) + ":view:v1";
+  const tutorialStorageKey = runPrefix(generation) + ":mission-tutorial:v1";
+  const { state, dispatch, simulation } = useGameController(generation);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [showBelief, setShowBelief] = useState(false);
   const [seedInput, setSeedInput] = useState(state.seed);
-  const [campaignView, setCampaignView] = useState(() => loadCampaignView(state.currentMission?.status));
+  const [campaignView, setCampaignView] = useState(() => loadCampaignView(workspaceViewStorageKey, state.currentMission?.status));
   const [intelligencePreview, setIntelligencePreview] = useState<typeof state.currentMission>();
   const [activeDebrief, setActiveDebrief] = useState<MissionDebrief>();
   const [mapSelection, setMapSelection] = useState<MapElementSelection | null>(null);
@@ -58,7 +60,7 @@ export function App() {
     } catch {
       // 视图偏好保存失败不影响任务进度自动保存。
     }
-  }, [campaignView]);
+  }, [campaignView, workspaceViewStorageKey]);
 
   if (!mission) return <main className="fatal-state">{copy.app.fatalState}</main>;
 
@@ -81,7 +83,7 @@ export function App() {
   };
 
   return <main className="app-shell">
-    <TerminalTopbar title={copy.app.title + " II"} subtitle={language === "zh" ? "美国空军 // 山地战场" : "U.S. AIR FORCE // RIDGES"}
+    <TerminalTopbar title={copy.app.title + (generation === 3 ? " III" : " II")} subtitle={language === "zh" ? "美国空军 // 山地战场" : "U.S. AIR FORCE // RIDGES"}
       mark={<div className="brand-mark" aria-label={copy.app.aircraftSilhouette}><img className="brand-aircraft-silhouette" src={f117SideSilhouette} alt="" /></div>}
       seedInput={seedInput} onSeedInput={setSeedInput} volume={volume} onVolume={setVolume} onTutorial={tutorial.start}
       simulation={mission.status === "RUNNING" ? simulation : undefined}

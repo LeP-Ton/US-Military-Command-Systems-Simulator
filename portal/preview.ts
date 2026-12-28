@@ -1,6 +1,8 @@
 import type { AircraftModel } from "../packages/tactical/src/config/aircraftProfiles";
 import nighthawk from "../packages/tactical/src/assets/f117-top-silhouette.png";
 import { icon, jetShape } from "./symbols";
+import { terrainFor } from "@usaf/tactical-v2/terrain";
+import { satelliteMap } from "@usaf/tactical-v3";
 import { mapHeight, mapWidth, terrain } from "./terrain";
 
 const revealDuration = 1.25;
@@ -139,9 +141,9 @@ function aircraft(model: AircraftModel, route: Route) {
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 let paused = motion.matches;
 
-export function showPreview(container: HTMLElement, model: AircraftModel, t: Translate) {
+export function showPreview(container: HTMLElement, model: AircraftModel, t: Translate, satellite = false) {
   const { routes, markers, radars, legend } = scenario(model, t);
-  const background = terrain(model);
+  const background = satellite ? satelliteMap(terrainFor("ATLAS", model), "ATLAS", model === "F-35A") : terrain(model);
   container.innerHTML = `
     <div class="chart" aria-hidden="true">
       <svg viewBox="0 0 ${mapWidth} ${mapHeight}" class="overlay">

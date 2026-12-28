@@ -31,6 +31,20 @@ const catalog = {
       description: ["沿河谷规划多机航线，比较各机受遮蔽的航段，调度下一轮出动。", "Plan routes along the valley, compare radar shadows and coordinate repeat sorties."],
       theme: "fleet",
     },
+    {
+      level: "L2", equipment: "f117", generation: 3,
+      name: "F-117",
+      title: ["卫星图上的山地突防", "Mountain penetration"],
+      description: ["在模拟卫星影像上辨认林线与山脊，切换等高线核对遮蔽，完成打击与撤离。", "Read the ridges in simulated satellite imagery. Check contours and radar shadows to plan your strike and extraction."],
+      theme: "stealth",
+    },
+    {
+      level: "L2", equipment: "f35a", generation: 3,
+      name: "F-35A",
+      title: ["卫星图上的河谷出动", "River valley operations"],
+      description: ["沿模拟卫星图上的河道规划多机航线，利用两岸高地遮蔽，保留机队执行后续任务。", "Follow the river on a simulated satellite map. Use the valley walls for cover and preserve your fleet for later missions."],
+      theme: "fleet",
+    },
   ],
 };
 

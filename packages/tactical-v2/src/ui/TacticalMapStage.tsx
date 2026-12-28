@@ -1,5 +1,6 @@
 import { visibleSites } from "../domain/shadow";
-import type { ReactNode } from "react";
+import { useEdition } from "../edition";
+import { useState, type ReactNode } from "react";
 import type { MissionSession } from "../../../tactical/src/domain/types";
 import type { GameAction } from "../game/gameReducer";
 import { F35Legend } from "../../../tactical/src/ui/F35Silhouette";
@@ -25,6 +26,18 @@ interface TacticalMapStageProps {
   overlay?: MapOverlay;
 }
 
+// 手机从任务列表底部进入地图时，不能带入上一屏的滚动位置。
+// 使用稳定的挂载回调，飞行刷新或切换图层时不打断用户滚动。
+function showCompactMap(stage: HTMLElement | null) {
+  const shell = stage?.closest<HTMLElement>("[data-compact] .app-shell");
+  if (stage && shell) {
+    shell.scrollTop = 0;
+    if (stage.getBoundingClientRect().bottom > shell.getBoundingClientRect().bottom) {
+      stage.scrollIntoView({ block: "start" });
+    }
+  }
+}
+
 export function TacticalMapStage({
   variant,
   mission,
@@ -40,6 +53,8 @@ export function TacticalMapStage({
   overlay,
 }: TacticalMapStageProps) {
   const { copy, language } = useI18n();
+  const { satellite } = useEdition();
+  const [contoursActive, setContoursActive] = useState(false);
   const sites = visibleSites(mission, showBelief);
   const selected = mapSelection?.kind === "RADAR" ? sites.find(site => site.id === mapSelection.id) : undefined;
   const zh = language === "zh";
@@ -50,10 +65,14 @@ export function TacticalMapStage({
     ? copy.stage.realRadarContact
     : variant === "DEBRIEF" ? copy.stage.missionRadarIntel : copy.stage.radarIntelError;
 
-  return <section className="map-stage" data-tutorial="tactical-map">
+  return <section ref={satellite ? showCompactMap : undefined} className={satellite ? "map-stage satellite-stage" : "map-stage"} data-tutorial="tactical-map">
     <div className="map-label"><span>{copy.stage.title[variant]}</span><span>{resolvedStatus}</span></div>
     {toolbar}
     <div className="shadow-picker">
+      {satellite && <div className="base-layers" role="group" aria-label={zh ? "底图" : "Base map"}>
+        <button aria-pressed={!contoursActive} onClick={() => setContoursActive(false)}>{zh ? "卫星" : "Satellite"}</button>
+        <button aria-pressed={contoursActive} onClick={() => setContoursActive(true)}>{zh ? "等高线" : "Contours"}</button>
+      </div>}
       <label>{layer}
         <select aria-label={layer} value={selected?.id ?? ""} onChange={event =>
           onMapSelectionChange(event.target.value ? { kind: "RADAR", id: event.target.value } : null)}>
@@ -69,6 +88,9 @@ export function TacticalMapStage({
       </div>}
     </div>
     <TacticalMap
+      layer={satellite}
+      contoursActive={contoursActive}
+      onMapSelectionChange={onMapSelectionChange}
       mission={mission}
       showBelief={showBelief}
       selectedIndex={selectedIndex}
@@ -81,6 +103,7 @@ export function TacticalMapStage({
     <div className="map-legend">
       <span>{overlay ? <F35Legend /> : <i className="legend-aircraft" />}{aircraftLabel}</span>
       {variant === "MISSION" && <span><i className="legend-waypoint" />{copy.stage.waypoint}</span>}
+      {satellite && <span><i className="legend-target" />{copy.canvas.target}</span>}
       <span><i className="legend-extraction" />{overlay?.baseLabel ?? copy.stage.extraction}</span>
       <span><i className="legend-radar" />{radarLabel}</span>
     </div>

@@ -48,10 +48,11 @@ function selectedIndex() {
 }
 
 function render() {
-  const generation = location.hash.startsWith("#v2/") ? 2 : 1;
+  const generation = Number(/^#v([23])\//.exec(location.hash)?.[1] ?? 1);
   services = byGeneration(generation);
   systems = services.flatMap(group => group.systems);
-  const title = generation === 2 ? t("美国军事指挥系统模拟器 2", "U.S. Military Command Systems Simulator II")
+  const title = generation === 3 ? t("美国军事指挥系统模拟器 3", "U.S. Military Command Systems Simulator III")
+    : generation === 2 ? t("美国军事指挥系统模拟器 2", "U.S. Military Command Systems Simulator II")
     : t("美国军事指挥系统模拟器", "U.S. Military Command Systems Simulator");
   document.title = title;
   document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
@@ -78,6 +79,7 @@ function render() {
         <div class="editions" role="group" aria-label="${t("系统代际", "Generation")}">
           <button data-edition="1" aria-pressed="${generation === 1}">${t("第一代 · 经典", "I · Classic")}</button>
           <button data-edition="2" aria-pressed="${generation === 2}">${t("第二代 · 等高线", "II · Contours")}</button>
+          <button data-edition="3" aria-pressed="${generation === 3}">${t("第三代 · 卫星", "III · Satellite")}</button>
         </div>
         <div class="services" style="--count: ${systems.length}">
           ${services.map(group => `
@@ -126,7 +128,7 @@ function select(index: number) {
   disposePreview?.();
   const map = root.querySelector<HTMLElement>(".map")!;
   map.hidden = !profile;
-  disposePreview = profile ? showPreview(map, profile.model, t) : undefined;
+  disposePreview = profile ? showPreview(map, profile.model, t, app.generation === 3) : undefined;
   root.querySelector(".counter")!.innerHTML = `<b>${pad(index + 1)}</b> / ${pad(systems.length)}`;
   root.querySelector(".brief")!.innerHTML = `
     <div class="eyebrow">${group[language]} <span>//</span> ${app.level} ${t(...levels[app.level])}</div>

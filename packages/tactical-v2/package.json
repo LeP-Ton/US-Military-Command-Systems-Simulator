@@ -6,6 +6,8 @@
   "exports": {
     "./f117": "./src/f117.ts",
     "./styles.css": "./src/ui/terrain.css",
+    "./edition": "./src/edition.ts",
+    "./terrain": "./src/domain/terrain.ts",
     "./fleet": "./src/fleet.ts"
   },
   "dependencies": {

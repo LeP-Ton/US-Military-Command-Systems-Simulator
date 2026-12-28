@@ -1,3 +1,4 @@
+import { useEdition } from "../edition";
 import { DebriefWorkspace } from "./workspaces/DebriefWorkspace";
 import { IntelligenceWorkspace } from "./workspaces/IntelligenceWorkspace";
 import { useEffect, useState, type ReactNode } from "react";
@@ -41,11 +42,12 @@ export function FleetTerminal({ chapter, subtitle, seed, onReset, running, simul
   onTutorial?: () => void;
 }) {
   const { language } = useI18n();
+  const { generation } = useEdition();
   const t = (zh: string, en: string) => language === "zh" ? zh : en;
   const [seedInput, setSeedInput] = useState(seed);
   const { volume, setVolume } = useGameAudio(view?.debrief || view?.onClosePreview ? undefined : view?.mission, view?.alarmStage);
   return <main className="app-shell">
-    <TerminalTopbar title={chapter + t(" 战术指挥系统 II", " TACTICAL COMMAND SYSTEM II")} subtitle={subtitle}
+    <TerminalTopbar title={chapter + t(" 战术指挥系统", " TACTICAL COMMAND SYSTEM") + (generation === 3 ? " III" : " II")} subtitle={subtitle}
       mark={<F35Mark model={chapter} />}
       seedInput={seedInput} onSeedInput={setSeedInput} volume={volume} onVolume={setVolume}
       disableInitialize={running} onInitialize={() => onReset(seedInput.trim().slice(0, 36))}

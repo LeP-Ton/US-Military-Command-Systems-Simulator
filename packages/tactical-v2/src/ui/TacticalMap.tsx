@@ -1,3 +1,5 @@
+import type { RadarHit, SatelliteLayer } from "../edition";
+import { displayRadars } from "./displayRadar";
 import { drawWeatherLayer } from "./weatherLayer";
 import { landmarks, terrainFor } from "../domain/terrain";
 import { visibleSites } from "../domain/shadow";
@@ -12,7 +14,7 @@ import f117TopSilhouette from "../../../tactical/src/assets/f117-top-silhouette.
 import type { MapElementSelection } from "../../../tactical/src/ui/mapSelection";
 import type { MapOverlay } from "../../../tactical/src/ui/mapOverlay";
 import { drawF35 } from "../../../tactical/src/ui/F35Silhouette";
-import { drawRoute, type RouteObstacle } from "../../../tactical/src/ui/routePath";
+import { drawRoute, routeSegments, type RouteObstacle } from "../../../tactical/src/ui/routePath";
 import { useI18n } from "../../../tactical/src/i18n/I18n";
 import {
   getSelectionCornerSegments,
@@ -21,6 +23,9 @@ import {
 } from "../../../tactical/src/ui/mapSelectionHighlight";
 
 interface TacticalMapProps {
+  layer?: SatelliteLayer;
+  contoursActive?: boolean;
+  onMapSelectionChange?: (selection: MapElementSelection | null) => void;
   mission: MissionSession;
   showBelief: boolean;
   selectedIndex: number | null;
@@ -151,8 +156,9 @@ function resolveSelectionHighlight(
   return radarPosition ? createCircleHighlight(radarPosition, 24) : undefined;
 }
 
-export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, dispatch, mapSelection, readOnly = false, overlay }: TacticalMapProps) {
+export function TacticalMap({ layer, contoursActive, onMapSelectionChange, mission, showBelief, selectedIndex, onSelect, dispatch, mapSelection, readOnly = false, overlay }: TacticalMapProps) {
   const { copy } = useI18n();
+  const radarHits = useRef<RadarHit[]>([]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const editable = mission.status === "PLANNING" || mission.status === "RUNNING";
@@ -164,9 +170,11 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
     const context = canvas.getContext("2d");
     if (!context) return;
     const field = terrainFor(mission.seed, overlay?.aircraftLabel);
+    const satellite = layer && !contoursActive;
+    const background = satellite ? layer.map(field, mission.seed, overlay?.aircraftLabel === "F-35A") : contourMap(field);
     const site = mapSelection?.kind === "RADAR"
       ? visibleSites(mission, showBelief).find(item => item.id === mapSelection.id) : undefined;
-    const aircraftImage = overlay ? undefined : new Image();
+    const aircraftImage = overlay || layer ? undefined : new Image();
     if (aircraftImage) aircraftImage.src = f117TopSilhouette;
     let animationFrameId: number | undefined;
     let disposed = false;
@@ -193,9 +201,9 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
       context.translate(metrics.offsetX, metrics.offsetY);
       context.scale(metrics.scale, metrics.scale);
 
-      context.drawImage(contourMap(field), 0, 0, gameConfig.world.width, gameConfig.world.height);
+      context.drawImage(background, 0, 0, gameConfig.world.width, gameConfig.world.height);
       if (site?.range) {
-        context.drawImage(shadowMap(field, site), 0, 0, gameConfig.world.width, gameConfig.world.height);
+        context.drawImage(shadowMap(field, site, !!layer), 0, 0, gameConfig.world.width, gameConfig.world.height);
       }
 
       const obstacles: RouteObstacle[] = [];
@@ -258,133 +266,135 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
         });
       }
 
-      const recoveryAreas = overlay?.bases ?? [{ area: mission.extractionArea, label: copy.canvas.extraction, available: true }];
-      for (const { area: extractionArea, label, available } of recoveryAreas) {
-        context.save();
-        if (!available) context.globalAlpha = 0.6;
-        context.fillStyle = "rgba(63, 191, 154, 0.08)";
-        context.strokeStyle = "rgba(63, 191, 154, 0.55)";
-        context.lineWidth = 2 / metrics.scale;
-        context.fillRect(extractionArea.x, extractionArea.y, extractionArea.width, extractionArea.height);
-        context.strokeRect(extractionArea.x, extractionArea.y, extractionArea.width, extractionArea.height);
-        context.fillStyle = "#60c8a6";
-        context.font = "bold 14px monospace";
-        context.textAlign = overlay ? "left" : "center";
-        context.textBaseline = "middle";
-        context.fillText(
-          label,
-          overlay ? extractionArea.x + 5 : extractionArea.x + extractionArea.width / 2,
-          overlay ? extractionArea.y + 11 : extractionArea.y + extractionArea.height / 2,
-        );
-        context.restore();
-      }
-
-      if (overlay?.supplyLines?.length) {
-        context.save();
-        context.setLineDash([5 / metrics.scale, 7 / metrics.scale]);
-        context.lineWidth = 1.5 / metrics.scale;
-        context.strokeStyle = "#74bca2";
-        for (const { from, to } of overlay.supplyLines) {
-          context.beginPath();
-          context.moveTo(from.x, from.y);
-          context.lineTo(to.x, to.y);
-          context.stroke();
+      if (!layer) {
+        const recoveryAreas = overlay?.bases ?? [{ area: mission.extractionArea, label: copy.canvas.extraction, available: true }];
+        for (const { area: extractionArea, label, available } of recoveryAreas) {
+          context.save();
+          if (!available) context.globalAlpha = 0.6;
+          context.fillStyle = "rgba(63, 191, 154, 0.08)";
+          context.strokeStyle = "rgba(63, 191, 154, 0.55)";
+          context.lineWidth = 2 / metrics.scale;
+          context.fillRect(extractionArea.x, extractionArea.y, extractionArea.width, extractionArea.height);
+          context.strokeRect(extractionArea.x, extractionArea.y, extractionArea.width, extractionArea.height);
+          context.fillStyle = "#60c8a6";
+          context.font = "bold 14px monospace";
+          context.textAlign = overlay ? "left" : "center";
+          context.textBaseline = "middle";
+          context.fillText(
+            label,
+            overlay ? extractionArea.x + 5 : extractionArea.x + extractionArea.width / 2,
+            overlay ? extractionArea.y + 11 : extractionArea.y + extractionArea.height / 2,
+          );
+          context.restore();
         }
-        context.restore();
-      }
 
-      const objectives = overlay?.targets ?? [{ ...mission.target, label: mission.target.destroyed ? copy.canvas.destroyed : copy.canvas.target }];
-      for (const target of objectives) {
-        context.beginPath();
-        context.arc(target.position.x, target.position.y, target.attackRadius, 0, Math.PI * 2);
-        context.fillStyle = target.destroyed ? "rgba(75, 91, 84, 0.16)" : "rgba(219, 82, 56, 0.1)";
-        context.fill();
-        context.strokeStyle = target.destroyed ? "#596b64" : "#e05f43";
-        context.lineWidth = 2 / metrics.scale;
-        context.stroke();
-        context.fillStyle = target.destroyed ? "#65736e" : "#ea7658";
-        context.fillRect(
-          target.position.x - mapCenterMarkerSize / 2,
-          target.position.y - mapCenterMarkerSize / 2,
-          mapCenterMarkerSize,
-          mapCenterMarkerSize,
-        );
-        context.font = "bold 14px monospace";
-        reserve(target.position.x - 7, target.position.y - 7, 14, 14);
-        drawSiteLabel(target.label, target.position, overlay ? -19 : 4);
-      }
+        if (overlay?.supplyLines?.length) {
+          context.save();
+          context.setLineDash([5 / metrics.scale, 7 / metrics.scale]);
+          context.lineWidth = 1.5 / metrics.scale;
+          context.strokeStyle = "#74bca2";
+          for (const { from, to } of overlay.supplyLines) {
+            context.beginPath();
+            context.moveTo(from.x, from.y);
+            context.lineTo(to.x, to.y);
+            context.stroke();
+          }
+          context.restore();
+        }
 
-      if (!showBelief) mission.radarIntel.forEach((report) => {
-        if (!report.estimatedPosition) return;
-        const position = report.estimatedPosition;
-        context.save();
-        context.setLineDash([8 / metrics.scale, 6 / metrics.scale]);
-        if (report.estimatedRange !== undefined) {
+        const objectives = overlay?.targets ?? [{ ...mission.target, label: mission.target.destroyed ? copy.canvas.destroyed : copy.canvas.target }];
+        for (const target of objectives) {
           context.beginPath();
-          context.arc(position.x, position.y, report.estimatedRange, 0, Math.PI * 2);
-          context.strokeStyle = "rgba(242, 189, 74, 0.3)";
+          context.arc(target.position.x, target.position.y, target.attackRadius, 0, Math.PI * 2);
+          context.fillStyle = target.destroyed ? "rgba(75, 91, 84, 0.16)" : "rgba(219, 82, 56, 0.1)";
+          context.fill();
+          context.strokeStyle = target.destroyed ? "#596b64" : "#e05f43";
           context.lineWidth = 2 / metrics.scale;
           context.stroke();
+          context.fillStyle = target.destroyed ? "#65736e" : "#ea7658";
+          context.fillRect(
+            target.position.x - mapCenterMarkerSize / 2,
+            target.position.y - mapCenterMarkerSize / 2,
+            mapCenterMarkerSize,
+            mapCenterMarkerSize,
+          );
+          context.font = "bold 14px monospace";
+          reserve(target.position.x - 7, target.position.y - 7, 14, 14);
+          drawSiteLabel(target.label, target.position, overlay ? -19 : 4);
         }
-        context.beginPath();
-        context.arc(position.x, position.y, report.positionErrorRadius, 0, Math.PI * 2);
-        context.fillStyle = "rgba(242, 189, 74, 0.06)";
-        context.fill();
-        context.strokeStyle = "rgba(242, 189, 74, 0.72)";
-        context.stroke();
-        context.setLineDash([]);
-        context.translate(position.x, position.y);
-        context.rotate(Math.PI / 4);
-        context.fillStyle = "#d9aa45";
-        context.fillRect(
-          -mapCenterMarkerSize / 2,
-          -mapCenterMarkerSize / 2,
-          mapCenterMarkerSize,
-          mapCenterMarkerSize,
-        );
-        context.restore();
-        context.fillStyle = "#e4bd63";
-        context.font = "bold 14px monospace";
-        const identificationMark = report.level === "CONFIRMED" && report.positionErrorRadius === 0 ? "" : "?";
-        reserve(position.x - 9, position.y - 9, 18, 18);
-        drawSiteLabel(
-          `${report.radarId}${identificationMark} ${copy.enums.radarType[report.radarType]} ${copy.enums.radarIntelLevel[report.level]}`,
-          position, 4,
-        );
-      });
 
-      if (showBelief) mission.radars.forEach((radar) => {
-        const radarColor = radar.type === "EARLY_WARNING"
-          ? "rgba(224, 176, 72, 0.76)"
-          : radar.type === "FIRE_CONTROL" ? "rgba(229, 74, 62, 0.82)" : "rgba(224, 112, 78, 0.78)";
-        context.beginPath();
-        context.arc(radar.position.x, radar.position.y, radar.range, 0, Math.PI * 2);
-        context.strokeStyle = radarColor.replace(/0\.\d+\)$/, "0.24)");
-        context.lineWidth = 2 / metrics.scale;
-        context.stroke();
-        const sweepRadians = ((radar.sweepAngleDegrees - 90) * Math.PI) / 180;
-        context.beginPath();
-        context.moveTo(radar.position.x, radar.position.y);
-        context.lineTo(
-          radar.position.x + Math.cos(sweepRadians) * radar.range,
-          radar.position.y + Math.sin(sweepRadians) * radar.range,
-        );
-        context.strokeStyle = radarColor;
-        context.stroke();
-        context.fillStyle = radarColor;
-        context.fillRect(
-          radar.position.x - mapCenterMarkerSize / 2,
-          radar.position.y - mapCenterMarkerSize / 2,
-          mapCenterMarkerSize,
-          mapCenterMarkerSize,
-        );
-        context.font = "bold 14px monospace";
-        reserve(radar.position.x - 7, radar.position.y - 7, 14, 14);
-        drawSiteLabel(
-          `${radar.id} ${copy.enums.radarType[radar.type]} ${copy.enums.operatorMode[radar.operator.mode]}`,
-          radar.position, 4,
-        );
-      });
+        if (!showBelief) mission.radarIntel.forEach((report) => {
+          if (!report.estimatedPosition) return;
+          const position = report.estimatedPosition;
+          context.save();
+          context.setLineDash([8 / metrics.scale, 6 / metrics.scale]);
+          if (report.estimatedRange !== undefined) {
+            context.beginPath();
+            context.arc(position.x, position.y, report.estimatedRange, 0, Math.PI * 2);
+            context.strokeStyle = "rgba(242, 189, 74, 0.3)";
+            context.lineWidth = 2 / metrics.scale;
+            context.stroke();
+          }
+          context.beginPath();
+          context.arc(position.x, position.y, report.positionErrorRadius, 0, Math.PI * 2);
+          context.fillStyle = "rgba(242, 189, 74, 0.06)";
+          context.fill();
+          context.strokeStyle = "rgba(242, 189, 74, 0.72)";
+          context.stroke();
+          context.setLineDash([]);
+          context.translate(position.x, position.y);
+          context.rotate(Math.PI / 4);
+          context.fillStyle = "#d9aa45";
+          context.fillRect(
+            -mapCenterMarkerSize / 2,
+            -mapCenterMarkerSize / 2,
+            mapCenterMarkerSize,
+            mapCenterMarkerSize,
+          );
+          context.restore();
+          context.fillStyle = "#e4bd63";
+          context.font = "bold 14px monospace";
+          const identificationMark = report.level === "CONFIRMED" && report.positionErrorRadius === 0 ? "" : "?";
+          reserve(position.x - 9, position.y - 9, 18, 18);
+          drawSiteLabel(
+            `${report.radarId}${identificationMark} ${copy.enums.radarType[report.radarType]} ${copy.enums.radarIntelLevel[report.level]}`,
+            position, 4,
+          );
+        });
+
+        if (showBelief) mission.radars.forEach((radar) => {
+          const radarColor = radar.type === "EARLY_WARNING"
+            ? "rgba(224, 176, 72, 0.76)"
+            : radar.type === "FIRE_CONTROL" ? "rgba(229, 74, 62, 0.82)" : "rgba(224, 112, 78, 0.78)";
+          context.beginPath();
+          context.arc(radar.position.x, radar.position.y, radar.range, 0, Math.PI * 2);
+          context.strokeStyle = radarColor.replace(/0\.\d+\)$/, "0.24)");
+          context.lineWidth = 2 / metrics.scale;
+          context.stroke();
+          const sweepRadians = ((radar.sweepAngleDegrees - 90) * Math.PI) / 180;
+          context.beginPath();
+          context.moveTo(radar.position.x, radar.position.y);
+          context.lineTo(
+            radar.position.x + Math.cos(sweepRadians) * radar.range,
+            radar.position.y + Math.sin(sweepRadians) * radar.range,
+          );
+          context.strokeStyle = radarColor;
+          context.stroke();
+          context.fillStyle = radarColor;
+          context.fillRect(
+            radar.position.x - mapCenterMarkerSize / 2,
+            radar.position.y - mapCenterMarkerSize / 2,
+            mapCenterMarkerSize,
+            mapCenterMarkerSize,
+          );
+          context.font = "bold 14px monospace";
+          reserve(radar.position.x - 7, radar.position.y - 7, 14, 14);
+          drawSiteLabel(
+            `${radar.id} ${copy.enums.radarType[radar.type]} ${copy.enums.operatorMode[radar.operator.mode]}`,
+            radar.position, 4,
+          );
+        });
+      }
 
       if (showBelief) mission.radarContacts.forEach((contact) => {
         const radarType = mission.radars.find((radar) => radar.id === contact.radarId)?.type ?? "EARLY_WARNING";
@@ -420,77 +430,92 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
         context.fillText(copy.canvas.commandTarget, target.x + 22, target.y - 18);
       }
 
-      const firstWaypoint = mission.route.waypoints[0];
-      const lastWaypoint = mission.route.waypoints.at(-1);
-      const sameBase = Boolean(overlay && firstWaypoint && lastWaypoint?.kind === "RECOVERY" &&
-        firstWaypoint.position.x === lastWaypoint.position.x && firstWaypoint.position.y === lastWaypoint.position.y);
-      const markers = mission.route.waypoints.flatMap((waypoint, index) => {
-        if (sameBase && waypoint.kind === "RECOVERY") return [];
-        const { x, y } = waypoint.position;
-        const label = index === 0 ? sameBase ? "INS / RTN" : "INS" : waypoint.kind === "RECOVERY" ? "RTN" : String(index).padStart(2, "0");
-        const labelY = y + (overlay && index === 0 ? 18 : 5);
-        reserve(x - 14, y - 14, 28, 28);
-        reserve(x + 16, labelY - 13, label.length * 8.5, 16);
-        return [{ waypoint, index, label, labelY }];
-      });
-      if (aircraftImage) reserve(mission.aircraft.position.x - 24, mission.aircraft.position.y - 24, 48, 48);
-      const plotted = (overlay?.aircraft ?? [])
-        .filter((aircraft) => aircraft.active || aircraft.id === overlay?.selectedAircraftId)
-        .sort((left, right) => Number(left.id === overlay?.selectedAircraftId) - Number(right.id === overlay?.selectedAircraftId))
-        .map((aircraft, index, all) => {
-          const { x, y } = aircraft.state.position;
-          // 同一编队可重叠，错开标签，并为编号和机身预留空间。
-          const overlapping = all.slice(0, index).filter(({ state }) =>
-            Math.hypot(x - state.position.x, y - state.position.y) < 25,
-          ).length;
-          const labelY = y - 6 - overlapping * 15;
-          const labelWidth = aircraft.id.length * 8;
-          const labelX = x + 26 + labelWidth <= gameConfig.world.width ? x + 26 : x - 26 - labelWidth;
-          reserve(x - 24, y - 24, 48, 48);
-          reserve(labelX, labelY - 12, labelWidth, 15);
-          return { ...aircraft, labelX, labelY };
+      if (layer) {
+        radarHits.current = layer.draw(context, {
+          scale: metrics.scale, side: gameConfig.world.width * metrics.scale, copy,
+          radars: displayRadars(mission, showBelief, copy), selection: mapSelection,
+          overlay, recovery: mission.extractionArea, route: mission.route, segments: routeSegments(mission),
+          objectives: overlay?.targets ?? [{ ...mission.target, label: mission.target.destroyed ? copy.canvas.destroyed : copy.canvas.target }],
+          aircraft: mission.aircraft, threat: mission.engagement.stage, selectedIndex, obstacles,
+          timestamp: reduceMotion ? undefined : timestampMs,
+          lightAt: (x, y) => !!satellite && layer.lightAt(background, x / metrics.scale / gameConfig.world.width, y / metrics.scale / gameConfig.world.height),
+          markRoute() {
+            if (site?.range) markRoute(context, field, site, mission.route, metrics.scale, true);
+          },
         });
-      // 飞行中的战场更新已触发重绘，沿用浏览器时间，不另启模拟时钟。
-      if (site?.range) markRoute(context, field, site, mission.route, metrics.scale);
-      drawRoute(context, mission, metrics.scale, obstacles, reduceMotion ? undefined : timestampMs);
-      for (const { waypoint, index, label, labelY } of markers) {
-        const completed = waypoint.status === "COMPLETED";
-        const selected = index === selectedIndex || Boolean(sameBase && index === 0 && selectedIndex === mission.route.waypoints.length - 1);
-        context.beginPath();
-        context.arc(waypoint.position.x, waypoint.position.y, selected ? 13 : 10, 0, Math.PI * 2);
-        context.fillStyle = completed ? "#36544b" : selected ? "#f2bd4a" : "#52caa6";
-        context.fill();
-        context.strokeStyle = "#07100e";
-        context.lineWidth = 3 / metrics.scale;
-        context.stroke();
-        context.fillStyle = "#cfe8df";
-        context.font = "14px monospace";
-        context.fillText(label, waypoint.position.x + 16, labelY);
-      }
-
-      if (aircraftImage) drawAircraft(context, aircraftImage, mission.aircraft.position, mission.aircraft.headingDegrees);
-      if (overlay) {
-        context.save();
-        context.font = "13px monospace";
-        context.strokeStyle = "#07100e";
-        context.lineJoin = "round";
-        context.lineWidth = 3;
-        for (const aircraft of plotted) {
-          const color = aircraft.id === overlay.selectedAircraftId ? "#f2bd4a" : "#79daca";
-          drawF35(context, overlay.aircraftLabel, aircraft.state, color);
-          // 航线可能穿过机号，先描暗边再填色。
-          context.strokeText(aircraft.id, aircraft.labelX, aircraft.labelY);
-          context.fillStyle = color;
-          context.fillText(aircraft.id, aircraft.labelX, aircraft.labelY);
+      } else {
+        const firstWaypoint = mission.route.waypoints[0];
+        const lastWaypoint = mission.route.waypoints.at(-1);
+        const sameBase = Boolean(overlay && firstWaypoint && lastWaypoint?.kind === "RECOVERY" &&
+          firstWaypoint.position.x === lastWaypoint.position.x && firstWaypoint.position.y === lastWaypoint.position.y);
+        const markers = mission.route.waypoints.flatMap((waypoint, index) => {
+          if (sameBase && waypoint.kind === "RECOVERY") return [];
+          const { x, y } = waypoint.position;
+          const label = index === 0 ? sameBase ? "INS / RTN" : "INS" : waypoint.kind === "RECOVERY" ? "RTN" : String(index).padStart(2, "0");
+          const labelY = y + (overlay && index === 0 ? 18 : 5);
+          reserve(x - 14, y - 14, 28, 28);
+          reserve(x + 16, labelY - 13, label.length * 8.5, 16);
+          return [{ waypoint, index, label, labelY }];
+        });
+        if (aircraftImage) reserve(mission.aircraft.position.x - 24, mission.aircraft.position.y - 24, 48, 48);
+        const plotted = (overlay?.aircraft ?? [])
+          .filter((aircraft) => aircraft.active || aircraft.id === overlay?.selectedAircraftId)
+          .sort((left, right) => Number(left.id === overlay?.selectedAircraftId) - Number(right.id === overlay?.selectedAircraftId))
+          .map((aircraft, index, all) => {
+            const { x, y } = aircraft.state.position;
+            // 同一编队可重叠，错开标签，并为编号和机身预留空间。
+            const overlapping = all.slice(0, index).filter(({ state }) =>
+              Math.hypot(x - state.position.x, y - state.position.y) < 25,
+            ).length;
+            const labelY = y - 6 - overlapping * 15;
+            const labelWidth = aircraft.id.length * 8;
+            const labelX = x + 26 + labelWidth <= gameConfig.world.width ? x + 26 : x - 26 - labelWidth;
+            reserve(x - 24, y - 24, 48, 48);
+            reserve(labelX, labelY - 12, labelWidth, 15);
+            return { ...aircraft, labelX, labelY };
+          });
+        // 飞行中的战场更新已触发重绘，沿用浏览器时间，不另启模拟时钟。
+        if (site?.range) markRoute(context, field, site, mission.route, metrics.scale);
+        drawRoute(context, mission, metrics.scale, obstacles, reduceMotion ? undefined : timestampMs);
+        for (const { waypoint, index, label, labelY } of markers) {
+          const completed = waypoint.status === "COMPLETED";
+          const selected = index === selectedIndex || Boolean(sameBase && index === 0 && selectedIndex === mission.route.waypoints.length - 1);
+          context.beginPath();
+          context.arc(waypoint.position.x, waypoint.position.y, selected ? 13 : 10, 0, Math.PI * 2);
+          context.fillStyle = completed ? "#36544b" : selected ? "#f2bd4a" : "#52caa6";
+          context.fill();
+          context.strokeStyle = "#07100e";
+          context.lineWidth = 3 / metrics.scale;
+          context.stroke();
+          context.fillStyle = "#cfe8df";
+          context.font = "14px monospace";
+          context.fillText(label, waypoint.position.x + 16, labelY);
         }
-        context.restore();
+
+        if (aircraftImage) drawAircraft(context, aircraftImage, mission.aircraft.position, mission.aircraft.headingDegrees);
+        if (overlay) {
+          context.save();
+          context.font = "13px monospace";
+          context.strokeStyle = "#07100e";
+          context.lineJoin = "round";
+          context.lineWidth = 3;
+          for (const aircraft of plotted) {
+            const color = aircraft.id === overlay.selectedAircraftId ? "#f2bd4a" : "#79daca";
+            drawF35(context, overlay.aircraftLabel, aircraft.state, color);
+            // 航线可能穿过机号，先描暗边再填色。
+            context.strokeText(aircraft.id, aircraft.labelX, aircraft.labelY);
+            context.fillStyle = color;
+            context.fillText(aircraft.id, aircraft.labelX, aircraft.labelY);
+          }
+          context.restore();
+        }
       }
 
       const pulseOpacity = reduceMotion ? 0.78 : getSelectionPulseOpacity(timestampMs);
       const selectionHighlight = mapSelection
         ? resolveSelectionHighlight(mission, mapSelection, showBelief, overlay)
         : undefined;
-      if (selectionHighlight) {
+      if (selectionHighlight && !(layer && mapSelection?.kind === "RADAR")) {
         context.save();
         const cornerSegments = getSelectionCornerSegments(
           selectionHighlight,
@@ -513,7 +538,7 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
       }
       // 天气是最后绘制的地图图层，沿用地图坐标，不参与指针命中。
       drawWeatherLayer(context, mission, field, metrics.scale, copy.enums.weatherKind, editable, obstacles,
-        mapSelection?.kind === "WEATHER" ? mapSelection.id : undefined, pulseOpacity);
+        mapSelection?.kind === "WEATHER" ? mapSelection.id : undefined, pulseOpacity, !!satellite);
       context.restore();
     };
 
@@ -526,7 +551,7 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
     const handleImageLoad = () => render(performance.now());
 
     aircraftImage?.addEventListener("load", handleImageLoad);
-    if (mapSelection && !reduceMotion) {
+    if (mapSelection && !reduceMotion && !(layer && mapSelection.kind === "RADAR")) {
       animationFrameId = window.requestAnimationFrame(renderAnimatedFrame);
     } else {
       render();
@@ -541,7 +566,7 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
       aircraftImage?.removeEventListener("load", handleImageLoad);
       observer.disconnect();
     };
-  }, [copy, mission, selectedIndex, showBelief, mapSelection, overlay]);
+  }, [layer, contoursActive, copy, mission, selectedIndex, showBelief, mapSelection, overlay]);
 
   const findWaypointIndex = (position: Vector2): number => {
     const canvas = canvasRef.current;
@@ -553,11 +578,24 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
     });
   };
 
+  const radarAt = (point: Vector2) => radarHits.current.find(box =>
+    point.x >= box.x && point.y >= box.y && point.x <= box.x + box.width && point.y <= box.y + box.height);
+
   const handlePointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (readOnly) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const hitIndex = findWaypointIndex(clientToCanvas(canvas, event.clientX, event.clientY));
+    const point = clientToCanvas(canvas, event.clientX, event.clientY);
+    const hitIndex = findWaypointIndex(point);
+    // 航点编辑优先。允许只读研判与复盘选站，点选雷达不派发航线指令。
+    if (layer && (readOnly || hitIndex < 0) && !event.shiftKey) {
+      const hit = radarAt(point);
+      if (hit) {
+        const same = mapSelection?.kind === "RADAR" && mapSelection.id === hit.id;
+        onMapSelectionChange?.(same ? null : { kind: "RADAR", id: hit.id });
+        return;
+      }
+    }
+    if (readOnly) return;
     if (hitIndex >= 0) {
       onSelect(hitIndex);
       if (editable && canEditWaypoint(mission.route, hitIndex, editMode)) {
@@ -579,7 +617,15 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
-    if (!canvas || draggingIndex === null) return;
+    if (!canvas) return;
+    if (draggingIndex === null) {
+      if (layer && event.pointerType === "mouse") {
+        const point = clientToCanvas(canvas, event.clientX, event.clientY);
+        const selectable = !event.shiftKey && radarAt(point) && (readOnly || findWaypointIndex(point) < 0);
+        canvas.style.cursor = selectable ? "pointer" : "";
+      }
+      return;
+    }
     dispatch({ type: "MOVE_WAYPOINT", index: draggingIndex, position: screenToWorld(canvas, event.clientX, event.clientY) });
   };
 
