@@ -1,0 +1,19 @@
+.agentdocs/workflow/REQ-20261228172334-第三代卫星地图/README.md
+  s_4a39f47d5f0b1e::t_fc197d1d250eb5 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "80b5599537e6a7e510921917d4b4c139c6983590",
+  "prompts": {},
+  "sessions": {
+    "s_4a39f47d5f0b1e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab04-066e-7ee3-939d-0ba07a8304cb",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "liaopengtaolpt_v <liaopengtaolpt_v@didiglobal.com>"
+    }
+  }
+}
