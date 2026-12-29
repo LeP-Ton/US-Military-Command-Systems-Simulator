@@ -1,0 +1,27 @@
+packages/tactical-v3/src/hydrology.test.ts
+  s_4a39f47d5f0b1e::t_b4d7405e68f3e9 63-70
+packages/tactical-v3/src/hydrology.ts
+  s_4a39f47d5f0b1e::t_2f8f20fae942d2 14-24,73-74,129,139,321,350-351
+packages/tactical-v3/src/raster.ts
+  s_4a39f47d5f0b1e::t_118e4b0755f785 5,162
+packages/tactical-v3/src/geography.test.ts
+  s_4a39f47d5f0b1e::t_c37bee9fb55134 38
+packages/tactical-v3/src/waterways.ts
+  s_4a39f47d5f0b1e::t_b51dd7eb285452 15-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "7ba1a4d9b2be49e846c8ed4f8a4996fefebefcd2",
+  "prompts": {},
+  "sessions": {
+    "s_4a39f47d5f0b1e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab04-066e-7ee3-939d-0ba07a8304cb",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "liaopengtaolpt_v <liaopengtaolpt_v@didiglobal.com>"
+    }
+  }
+}
