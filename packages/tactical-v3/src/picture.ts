@@ -106,7 +106,7 @@ export const drawPicture: SatelliteLayer["draw"] = (ctx, view) => {
       site.range ? copy.mapElements.range + (site.confirmed ? "  " : "  ≈") + Math.round(site.range) + " u" : ""].filter(Boolean) : undefined;
     const box = labels.add({ text: open ? id + "  " + copy.enums.radarType[site.type] : id,
       point: screen(site.position), gap: open ? 21 : 14, color: radarColor(site), detail });
-    hits.push({ ...box, id: site.id });
+    if (box) hits.push({ ...box, id: site.id });
   }
   recoveryZone(ctx, view);
   ctx.restore();

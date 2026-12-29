@@ -37,18 +37,23 @@ interface Label {
 
 // 按当前底图亮度在暗部减少衬底，亮部加强衬底。只读取预先缓存的缩略亮度。
 export function createLabels(ctx: CanvasRenderingContext2D, view: TacticalPicture) {
-  const { side, obstacles } = view;
+  const { visible, obstacles } = view;
+  const side = visible.width;
   const labels: (Label & { box: Box })[] = [];
   const font = 'bold 11px monospace';
   return {
     add(label: Label) {
       const { text, point, detail = [], gap } = label;
+      if (point.x < visible.x || point.x > visible.x + side || point.y < visible.y || point.y > visible.y + side) return;
       ctx.save();
       ctx.font = font;
       const width = Math.min(side - 4, Math.ceil(Math.max(...[text, ...detail].map(line => ctx.measureText(line).width))) + (detail.length ? 18 : 7));
       ctx.restore();
       const height = detail.length ? 26 + detail.length * 15 : 16;
-      const box = labelBox(point.x, point.y, width, height, side, obstacles, gap);
+      const local = obstacles.map(b => ({ ...b, x: b.x - visible.x, y: b.y - visible.y }));
+      const box = labelBox(point.x - visible.x, point.y - visible.y, width, height, side, local, gap);
+      box.x += visible.x;
+      box.y += visible.y;
       obstacles.push(box);
       labels.push({ ...label, box });
       return box;

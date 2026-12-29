@@ -1,3 +1,4 @@
+import { markTerrain, type terrainFor } from "@usaf/tactical-v2/terrain";
 import { stepFleet } from "@usaf/tactical-v2/fleet";
 import { depart, f35aMissionOutcome, fleetNetwork, fleetTargets, readyFrame, type FleetFrame, type SortiePhase } from "@usaf/fleet";
 import {
@@ -104,7 +105,7 @@ export function fleetAlarm(op: Operation): ThreatStage | undefined {
   return locked ? "LOCKED" : undefined;
 }
 
-export function confirmRoutes(state: State): State {
+export function confirmRoutes(state: State, generate?: typeof terrainFor): State {
   const current = state.operation;
   if (!current) return state;
   const ready = dispatchableFrames(current);
@@ -113,7 +114,7 @@ export function confirmRoutes(state: State): State {
   const frames = current.frames.map((frame) => ready.includes(frame) && frame.plannedRoute
     ? { ...depart(frame, createSortie(frame.plannedRoute, model)), plannedRoute: undefined }
     : frame);
-  const field = current.battlefield;
+  const field = generate && current.status === "planning" ? markTerrain(current.battlefield) : current.battlefield;
   const started = createGameEvent(field, "MISSION_STARTED", { aircraft: ready.map((frame) => frame.id) });
   return { ...state, operation: { ...current, status: "running", frames,
     battlefield: { ...field, events: appendEvents(field, [started]) } } };
@@ -190,11 +191,11 @@ function finish(state: State, op: Operation, success: boolean): State {
   };
 }
 
-export function tick(state: State, dt = simulationStepSeconds): State {
+export function tick(state: State, dt = simulationStepSeconds, generate?: typeof terrainFor): State {
   const current = state.operation;
   if (!current || current.status === "planning") return state;
   const inputs = current.frames.flatMap(frame => frame.flight ? [{ id: frame.id, sortie: frame.flight }] : []);
-  const battle = stepFleet(current.battlefield, inputs, objectiveView(current), dt);
+  const battle = stepFleet(current.battlefield, inputs, objectiveView(current), dt, generate);
   const integrity = { ...current.integrity };
   const events: MissionSession["events"] = [];
   const frames = current.frames.map((frame): Frame => {

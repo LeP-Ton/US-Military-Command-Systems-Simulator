@@ -1,7 +1,9 @@
 import type { RadarHit, SatelliteLayer } from "../edition";
 import { displayRadars } from "./displayRadar";
 import { drawWeatherLayer } from "./weatherLayer";
-import { landmarks, terrainFor } from "../domain/terrain";
+import { MapZoom } from "./MapZoom";
+import { useMapCamera, type Camera } from "./mapCamera";
+import { landmarks, missionTerrain, type HeightField } from "../domain/terrain";
 import { visibleSites } from "../domain/shadow";
 import { contourMap, markRoute, shadowMap } from "./contours";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
@@ -53,16 +55,16 @@ const radarContactColors: Record<RadarType, { stroke: string; fill: string }> = 
 /** 目标与雷达的中心标记共用尺寸，确保地图视觉语义一致。 */
 const mapCenterMarkerSize = 12;
 
-function getMetrics(canvas: HTMLCanvasElement): CanvasMetrics {
+function getMetrics(canvas: HTMLCanvasElement, view: Camera): CanvasMetrics {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
-  const scale = Math.min(width / gameConfig.world.width, height / gameConfig.world.height);
+  const scale = Math.min(width / gameConfig.world.width, height / gameConfig.world.height) * view.zoom;
   return {
     width,
     height,
     scale,
-    offsetX: (width - gameConfig.world.width * scale) / 2,
-    offsetY: (height - gameConfig.world.height * scale) / 2,
+    offsetX: (width - gameConfig.world.width * scale / view.zoom) / 2 - view.x * gameConfig.world.width * scale,
+    offsetY: (height - gameConfig.world.height * scale / view.zoom) / 2 - view.y * gameConfig.world.height * scale,
   };
 }
 
@@ -82,8 +84,8 @@ function clientToCanvas(canvas: HTMLCanvasElement, clientX: number, clientY: num
   };
 }
 
-function screenToWorld(canvas: HTMLCanvasElement, clientX: number, clientY: number): Vector2 {
-  const metrics = getMetrics(canvas);
+function screenToWorld(canvas: HTMLCanvasElement, view: Camera, clientX: number, clientY: number): Vector2 {
+  const metrics = getMetrics(canvas, view);
   const position = clientToCanvas(canvas, clientX, clientY);
   return {
     x: Math.max(0, Math.min(gameConfig.world.width, (position.x - metrics.offsetX) / metrics.scale)),
@@ -118,6 +120,7 @@ function createCircleHighlight(center: Vector2, radius: number): SelectionHighli
 
 function resolveSelectionHighlight(
   mission: MissionSession,
+  field: HeightField,
   selection: MapElementSelection,
   showBelief: boolean,
   overlay?: MapOverlay,
@@ -145,7 +148,7 @@ function resolveSelectionHighlight(
     return waypoint ? createCircleHighlight(waypoint.position, 22) : undefined;
   }
   if (selection.kind === "TERRAIN") {
-    const peak = landmarks(terrainFor(mission.seed, overlay?.aircraftLabel)).find(item => item.id === selection.id);
+    const peak = landmarks(field).find(item => item.id === selection.id);
     return peak && createCircleHighlight(peak, 32);
   }
   if (selection.kind === "WEATHER") return undefined;
@@ -160,6 +163,13 @@ export function TacticalMap({ layer, contoursActive, onMapSelectionChange, missi
   const { copy } = useI18n();
   const radarHits = useRef<RadarHit[]>([]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const camera = useMapCamera(canvasRef, !!layer);
+  const { view } = camera;
+  const field = missionTerrain(mission, overlay?.aircraftLabel, layer?.terrain);
+  const valley = overlay?.aircraftLabel === "F-35A";
+  const [detail, setDetail] = useState<HTMLCanvasElement>();
+  // 单独订阅，移动航点、模拟推进和切换等高线不会重启后台绘制。
+  useEffect(() => layer?.refine(field, mission.seed, valley, setDetail), [layer, field, mission.seed, valley]);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const editable = mission.status === "PLANNING" || mission.status === "RUNNING";
   const editMode = mission.status === "RUNNING" ? "RUNNING" : "PLANNING";
@@ -169,9 +179,8 @@ export function TacticalMap({ layer, contoursActive, onMapSelectionChange, missi
     if (!canvas) return;
     const context = canvas.getContext("2d");
     if (!context) return;
-    const field = terrainFor(mission.seed, overlay?.aircraftLabel);
     const satellite = layer && !contoursActive;
-    const background = satellite ? layer.map(field, mission.seed, overlay?.aircraftLabel === "F-35A") : contourMap(field);
+    const background = satellite ? detail ?? layer.map(field, mission.seed, valley) : contourMap(field);
     const site = mapSelection?.kind === "RADAR"
       ? visibleSites(mission, showBelief).find(item => item.id === mapSelection.id) : undefined;
     const aircraftImage = overlay || layer ? undefined : new Image();
@@ -181,7 +190,7 @@ export function TacticalMap({ layer, contoursActive, onMapSelectionChange, missi
     const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
     const render = (timestampMs = performance.now()) => {
-      const metrics = getMetrics(canvas);
+      const metrics = getMetrics(canvas, view);
       const renderedWidth = canvas.getBoundingClientRect().width;
       // 物理像素密度包含全局界面缩放，避免高分辨率放大时 Canvas 文字与线条发虚。
       const visualScale = metrics.width > 0 && renderedWidth > 0 ? renderedWidth / metrics.width : 1;
@@ -201,7 +210,8 @@ export function TacticalMap({ layer, contoursActive, onMapSelectionChange, missi
       context.translate(metrics.offsetX, metrics.offsetY);
       context.scale(metrics.scale, metrics.scale);
 
-      context.drawImage(background, 0, 0, gameConfig.world.width, gameConfig.world.height);
+      if (satellite) layer.drawBase(context, background, field, metrics.scale);
+      else context.drawImage(background, 0, 0, gameConfig.world.width, gameConfig.world.height);
       if (site?.range) {
         context.drawImage(shadowMap(field, site, !!layer), 0, 0, gameConfig.world.width, gameConfig.world.height);
       }
@@ -396,6 +406,7 @@ export function TacticalMap({ layer, contoursActive, onMapSelectionChange, missi
         });
       }
 
+      const arm = 8 / view.zoom;
       if (showBelief) mission.radarContacts.forEach((contact) => {
         const radarType = mission.radars.find((radar) => radar.id === contact.radarId)?.type ?? "EARLY_WARNING";
         const contactColor = radarContactColors[radarType];
@@ -407,32 +418,37 @@ export function TacticalMap({ layer, contoursActive, onMapSelectionChange, missi
         context.lineWidth = 1 / metrics.scale;
         context.stroke();
         context.beginPath();
-        context.moveTo(contact.estimatedPosition.x - 8, contact.estimatedPosition.y);
-        context.lineTo(contact.estimatedPosition.x + 8, contact.estimatedPosition.y);
-        context.moveTo(contact.estimatedPosition.x, contact.estimatedPosition.y - 8);
-        context.lineTo(contact.estimatedPosition.x, contact.estimatedPosition.y + 8);
+        context.moveTo(contact.estimatedPosition.x - arm, contact.estimatedPosition.y);
+        context.lineTo(contact.estimatedPosition.x + arm, contact.estimatedPosition.y);
+        context.moveTo(contact.estimatedPosition.x, contact.estimatedPosition.y - arm);
+        context.lineTo(contact.estimatedPosition.x, contact.estimatedPosition.y + arm);
         context.stroke();
       });
 
       if (showBelief && mission.commander.targetPosition) {
         const target = mission.commander.targetPosition;
+        context.save();
+        context.translate(target.x, target.y);
+        context.scale(1 / view.zoom, 1 / view.zoom);
         context.strokeStyle = "rgba(231, 88, 60, 0.8)";
-        context.lineWidth = 2 / metrics.scale;
+        context.lineWidth = 2 * view.zoom / metrics.scale;
         context.beginPath();
-        context.arc(target.x, target.y, 18, 0, Math.PI * 2);
-        context.moveTo(target.x - 26, target.y);
-        context.lineTo(target.x + 26, target.y);
-        context.moveTo(target.x, target.y - 26);
-        context.lineTo(target.x, target.y + 26);
+        context.arc(0, 0, 18, 0, Math.PI * 2);
+        context.moveTo(-26, 0);
+        context.lineTo(26, 0);
+        context.moveTo(0, -26);
+        context.lineTo(0, 26);
         context.stroke();
         context.fillStyle = "#e56a4d";
         context.font = "bold 14px monospace";
-        context.fillText(copy.canvas.commandTarget, target.x + 22, target.y - 18);
+        context.fillText(copy.canvas.commandTarget, 22, -18);
+        context.restore();
       }
 
       if (layer) {
         radarHits.current = layer.draw(context, {
           scale: metrics.scale, side: gameConfig.world.width * metrics.scale, copy,
+          visible: { x: -metrics.offsetX, y: -metrics.offsetY, width: metrics.width, height: metrics.height },
           radars: displayRadars(mission, showBelief, copy), selection: mapSelection,
           overlay, recovery: mission.extractionArea, route: mission.route, segments: routeSegments(mission),
           objectives: overlay?.targets ?? [{ ...mission.target, label: mission.target.destroyed ? copy.canvas.destroyed : copy.canvas.target }],
@@ -513,7 +529,7 @@ export function TacticalMap({ layer, contoursActive, onMapSelectionChange, missi
 
       const pulseOpacity = reduceMotion ? 0.78 : getSelectionPulseOpacity(timestampMs);
       const selectionHighlight = mapSelection
-        ? resolveSelectionHighlight(mission, mapSelection, showBelief, overlay)
+        ? resolveSelectionHighlight(mission, field, mapSelection, showBelief, overlay)
         : undefined;
       if (selectionHighlight && !(layer && mapSelection?.kind === "RADAR")) {
         context.save();
@@ -566,22 +582,25 @@ export function TacticalMap({ layer, contoursActive, onMapSelectionChange, missi
       aircraftImage?.removeEventListener("load", handleImageLoad);
       observer.disconnect();
     };
-  }, [layer, contoursActive, copy, mission, selectedIndex, showBelief, mapSelection, overlay]);
+  }, [layer, view, detail, field, valley, contoursActive, copy, mission, selectedIndex, showBelief, mapSelection, overlay]);
 
   const findWaypointIndex = (position: Vector2): number => {
     const canvas = canvasRef.current;
     if (!canvas) return -1;
-    const metrics = getMetrics(canvas);
+    const metrics = getMetrics(canvas, view);
     return mission.route.waypoints.findIndex((waypoint) => {
       const screen = worldToScreen(waypoint.position, metrics);
       return Math.hypot(screen.x - position.x, screen.y - position.y) <= gameConfig.interaction.waypointHitRadius;
     });
   };
 
-  const radarAt = (point: Vector2) => radarHits.current.find(box =>
-    point.x >= box.x && point.y >= box.y && point.x <= box.x + box.width && point.y <= box.y + box.height);
+  const radarAt = (point: Vector2) => {
+    const metrics = getMetrics(canvasRef.current!, view);
+    const x = point.x - metrics.offsetX, y = point.y - metrics.offsetY;
+    return radarHits.current.find(box => x >= box.x && y >= box.y && x <= box.x + box.width && y <= box.y + box.height);
+  };
 
-  const handlePointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+  const activate = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const point = clientToCanvas(canvas, event.clientX, event.clientY);
@@ -598,7 +617,7 @@ export function TacticalMap({ layer, contoursActive, onMapSelectionChange, missi
     if (readOnly) return;
     if (hitIndex >= 0) {
       onSelect(hitIndex);
-      if (editable && canEditWaypoint(mission.route, hitIndex, editMode)) {
+      if (!layer && editable && canEditWaypoint(mission.route, hitIndex, editMode)) {
         setDraggingIndex(hitIndex);
         canvas.setPointerCapture(event.pointerId);
       }
@@ -608,16 +627,32 @@ export function TacticalMap({ layer, contoursActive, onMapSelectionChange, missi
       const hasRecovery = mission.route.waypoints.at(-1)?.kind === "RECOVERY";
       const newIndex = mission.route.waypoints.length - Number(hasRecovery);
       if (hasRecovery && editMode === "RUNNING" && mission.route.activeWaypointIndex >= newIndex) return;
-      dispatch({ type: "ADD_WAYPOINT", position: screenToWorld(canvas, event.clientX, event.clientY) });
+      dispatch({ type: "ADD_WAYPOINT", position: screenToWorld(canvas, view, event.clientX, event.clientY) });
       onSelect(newIndex);
     } else {
       onSelect(null);
     }
   };
 
+  // 三代在抬手后才提交点选。手势拖动或双指捏合不能新增航点。
+  const handlePointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (!layer) return activate(event);
+    camera.down(event);
+    setDraggingIndex(null);
+    if (event.button !== 0 || camera.multitouch() || readOnly || !editable) return;
+    const index = findWaypointIndex(clientToCanvas(event.currentTarget, event.clientX, event.clientY));
+    if (index >= 0 && canEditWaypoint(mission.route, index, editMode)) setDraggingIndex(index);
+  };
+
+  const endGesture = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (layer && camera.up(event) && event.type === "pointerup") activate(event);
+    setDraggingIndex(null);
+  };
+
   const handlePointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    if (layer && camera.move(event, draggingIndex !== null)) return;
     if (draggingIndex === null) {
       if (layer && event.pointerType === "mouse") {
         const point = clientToCanvas(canvas, event.clientX, event.clientY);
@@ -626,18 +661,21 @@ export function TacticalMap({ layer, contoursActive, onMapSelectionChange, missi
       }
       return;
     }
-    dispatch({ type: "MOVE_WAYPOINT", index: draggingIndex, position: screenToWorld(canvas, event.clientX, event.clientY) });
+    if (layer && draggingIndex !== selectedIndex) onSelect(draggingIndex);
+    dispatch({ type: "MOVE_WAYPOINT", index: draggingIndex, position: screenToWorld(canvas, view, event.clientX, event.clientY) });
   };
 
-  return (
+  return <>
+    {layer && <MapZoom camera={camera} canvas={canvasRef} />}
     <canvas
       ref={canvasRef}
       className="tactical-map"
       aria-label={copy.canvas.mapLabel}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
-      onPointerUp={() => setDraggingIndex(null)}
-      onPointerCancel={() => setDraggingIndex(null)}
+      onPointerUp={endGesture}
+      onPointerCancel={endGesture}
+      onContextMenu={layer ? event => event.preventDefault() : undefined}
     />
-  );
+  </>;
 }

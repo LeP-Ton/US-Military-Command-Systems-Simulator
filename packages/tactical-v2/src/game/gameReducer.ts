@@ -1,5 +1,6 @@
 import { gameReducer as campaignCommand, type GameAction } from "../../../tactical/src/game/gameReducer";
 import type { MissionSession, RunState } from "../../../tactical/src/domain/types";
+import { markTerrain, missionTerrain, type terrainFor } from "../domain/terrain";
 import { advanceBattlefield, advanceFlight } from "../domain/battlefield";
 import { appendEvents, createGameEvent, createRun as baseRun } from "../../../tactical/src/domain/factories";
 import { canAttackTarget, isInsideExtraction } from "../../../tactical/src/domain/missionRules";
@@ -18,17 +19,24 @@ export function createRun(seed?: string): RunState {
   return withoutZones(baseRun(seed));
 }
 
-export function gameReducer(state: RunState, action: GameAction): RunState {
+export function gameReducer(state: RunState, action: GameAction, generate?: typeof terrainFor): RunState {
   // 战役结算、编辑与起飞命令跨代共用。模拟推进由二代单独接管。
-  if (action.type !== "TICK") return withoutZones(campaignCommand(state, action));
+  if (action.type !== "TICK") {
+    const next = withoutZones(campaignCommand(state, action));
+    if (generate && action.type === "START" && state.currentMission?.status === "PLANNING" && next.currentMission?.status === "RUNNING") {
+      return { ...next, currentMission: markTerrain(next.currentMission) };
+    }
+    return next;
+  }
   const mission = state.currentMission;
   if (!mission) return state;
   if (mission.status !== "RUNNING") return state;
-  const result = advanceFlight(mission.aircraft, mission.route, mission, action.deltaSeconds, "F-117");
+  const surface = missionTerrain(mission, "F-117", generate);
+  const result = advanceFlight(mission.aircraft, mission.route, mission, action.deltaSeconds, "F-117", surface);
   const aircraft = result.aircraft;
   const autoAttack = canAttackTarget({ ...mission, aircraft });
   const target = autoAttack ? { ...mission.target, destroyed: true } : mission.target;
-  const battlefield = advanceBattlefield(mission, [{ aircraft }], Number(autoAttack), action.deltaSeconds);
+  const battlefield = advanceBattlefield(mission, [{ aircraft }], Number(autoAttack), action.deltaSeconds, surface);
   const { elapsedMs: nextTimestamp, awareness, commander } = battlefield.mission;
   const reachedEvents = result.reachedWaypointIds.map((waypointId) =>
     createGameEvent(mission, "WAYPOINT_REACHED", { waypointId }),

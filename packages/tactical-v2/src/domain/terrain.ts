@@ -1,9 +1,12 @@
 import type { AircraftModel } from "../../../tactical/src/config/aircraftProfiles";
-import { SeededRandom } from "@usaf/sim-core";
+import { SeededRandom, type Caption } from "@usaf/sim-core";
 import type { Vector2 } from "../../../tactical/src/domain/types";
 
 // 地形版本随存档规则固定。雷达和画布均采样同一份地表，缓存不进入进度或复盘。
 export interface HeightField {
+  readonly sampleStep?: number;
+  readonly regionName?: Caption;
+  readonly terrainVersion?: TerrainVersion;
   elevation(x: number, y: number): number;
 }
 
@@ -61,10 +64,27 @@ export function terrainFor(seed: string, model: AircraftModel = "F-117"): Height
   return field;
 }
 
+export type TerrainVersion = "km-1" | "km-2";
+type TerrainSource = (seed: string, model?: AircraftModel, version?: TerrainVersion) => HeightField;
+
+// 首飞时固定三代地表。新规划使用最新版，未带版本且已经推进的老任务沿用二代粗网格。
+export function missionTerrain(mission: { seed: string; elapsedMs: number }, model: AircraftModel = "F-117", generate?: TerrainSource) {
+  if (generate) {
+    const version = "terrainVersion" in mission && mission.terrainVersion;
+    if (version === "km-1" || version === "km-2") return generate(mission.seed, model, version);
+    if (mission.elapsedMs === 0) return generate(mission.seed, model);
+  }
+  return terrainFor(mission.seed, model);
+}
+
+export function markTerrain<T extends object>(mission: T) {
+  return { ...mission, terrainVersion: "km-2" as const };
+}
+
 // 游戏内相对高度。固定离地飞行，沿视线只取最强阻挡，避免多个采样点重复衰减。
 export function terrainFactor(field: HeightField, site: Vector2, plane: Vector2): number {
   const dx = plane.x - site.x, dy = plane.y - site.y;
-  const count = Math.ceil(Math.hypot(dx, dy) / step);
+  const count = Math.ceil(Math.hypot(dx, dy) / (field.sampleStep ?? step));
   const start = field.elevation(site.x, site.y) + 3;
   const rise = field.elevation(plane.x, plane.y) + 7 - start;
   let blocked = 0;

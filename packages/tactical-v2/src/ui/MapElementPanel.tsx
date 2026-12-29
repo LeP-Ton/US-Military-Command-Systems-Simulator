@@ -1,6 +1,7 @@
 import { weatherPhase } from "../domain/weatherPhase";
 import { weatherAppearance } from "./weatherLayer";
-import { landmarks, terrainFor } from "../domain/terrain";
+import { useEdition } from "../edition";
+import { landmarks, missionTerrain } from "../domain/terrain";
 import type { MissionSession } from "../../../tactical/src/domain/types";
 import { useI18n } from "../../../tactical/src/i18n/I18n";
 import type { MapOverlay } from "../../../tactical/src/ui/mapOverlay";
@@ -18,7 +19,8 @@ interface MapElementPanelProps {
 
 export function MapElementPanel({ mission, showBelief, selection, onSelectionChange, defaultExpandedGroups = false, overlay }: MapElementPanelProps) {
   const { copy, language } = useI18n();
-  const peaks = landmarks(terrainFor(mission.seed, overlay?.aircraftLabel));
+  const field = missionTerrain(mission, overlay?.aircraftLabel, useEdition().satellite?.terrain);
+  const peaks = landmarks(field);
   const select = (next: MapElementSelection) => {
     onSelectionChange(isSameMapSelection(selection, next) ? null : next);
   };
@@ -44,7 +46,7 @@ export function MapElementPanel({ mission, showBelief, selection, onSelectionCha
       });
 
   return (
-    <CollapsibleSection className="map-elements-section" title={copy.mapElements.title}>
+    <CollapsibleSection className="map-elements-section" title={copy.mapElements.title} meta={field.regionName?.[language === "zh" ? 0 : 1]}>
       <CollapsibleSection className="map-element-group" title={copy.mapElements.missionElements} meta={overlay ? overlay.aircraft.length + overlay.targets.length + overlay.bases.length : "3"} defaultExpanded={defaultExpandedGroups}>
         <div className="map-element-list">
           {overlay ? <>

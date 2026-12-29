@@ -1,22 +1,24 @@
 import { appendEvents, createGameEvent, type MissionSession, type MissionTarget, type Sortie } from "@usaf/tactical";
 import { canStrike } from "../../../tactical/src/domain/missionRules";
 import { advanceEngagement } from "../../../tactical/src/domain/engagementSystem";
+import { missionTerrain, type terrainFor } from "./terrain";
 import { advanceBattlefield, advanceFlight } from "./battlefield";
 
 interface Flight { id: string; sortie: Sortie }
 
 /** 多机各自推进，所有在空架次共用一次战场扫描。 */
-export function stepFleet(field: MissionSession, inputs: readonly Flight[], targets: readonly MissionTarget[], dt: number) {
+export function stepFleet(field: MissionSession, inputs: readonly Flight[], targets: readonly MissionTarget[], dt: number, generate?: typeof terrainFor) {
   const model = "F-35A";
+  const surface = missionTerrain(field, model, generate);
   const motions = inputs.map((input) => {
-    const { aircraft, route } = advanceFlight(input.sortie.aircraft, input.sortie.route, field, dt, model);
+    const { aircraft, route } = advanceFlight(input.sortie.aircraft, input.sortie.route, field, dt, model, surface);
     const target = targets.find(item => !input.sortie.attackedTargetIds.includes(item.id) && canStrike(aircraft, item));
     const elapsedMs = (input.sortie.elapsedMs ?? 0) + dt * 1000;
     return { ...input, sortie: { ...input.sortie, aircraft, route, elapsedMs }, target, hit: Boolean(target) };
   });
   const battlefield = advanceBattlefield(
     field, motions.map(({ id, sortie }) => ({ aircraft: sortie.aircraft, aircraftId: id, model })),
-    motions.filter((motion) => motion.hit).length, dt,
+    motions.filter((motion) => motion.hit).length, dt, surface,
   );
   const events: MissionSession["events"] = [];
   const event = (type: MissionSession["events"][number]["type"], aircraftId: string, data = {}) => {

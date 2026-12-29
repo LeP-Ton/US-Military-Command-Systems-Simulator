@@ -88,6 +88,7 @@ export function TacticalMapStage({
       </div>}
     </div>
     <TacticalMap
+      key={satellite ? mission.seed : undefined}
       layer={satellite}
       contoursActive={contoursActive}
       onMapSelectionChange={onMapSelectionChange}

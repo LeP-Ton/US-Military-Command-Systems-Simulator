@@ -109,3 +109,61 @@
 [data-compact] .satellite-stage .map-label { flex-direction: row; align-items: center; }
 [data-compact] .satellite-stage .map-legend { padding: 8px 10px; gap: 5px 10px; }
 [data-compact] .brand-mark { flex: 0 0 68px; width: 68px; }
+
+/* 使用现有侧栏或图例边上的空位，避免拦截地图边缘的航点。 */
+.map-zoom {
+  position: absolute;
+  z-index: 3;
+  right: 8px;
+  bottom: 1px;
+  display: flex;
+  align-items: center;
+  flex-direction: row-reverse;
+  gap: 12px;
+}
+.distance-scale {
+  display: grid;
+  justify-items: center;
+  font: 10px monospace;
+  color: #b4cfc5;
+}
+.distance-scale i { height: 5px; border: 1px solid #8ebaae; border-top: 0; }
+.zoom-buttons {
+  display: flex;
+  border: 1px solid #396153;
+  background: #0b1e18;
+}
+.map-zoom button {
+  min-width: 32px;
+  min-height: 24px;
+  border: 0;
+  background: transparent;
+  color: #bcf4e4;
+  font: 17px monospace;
+  cursor: pointer;
+  padding: 0 5px;
+}
+.map-zoom button:disabled { opacity: .36; cursor: default; }
+.map-zoom button:not(:disabled):hover { color: white; background: #244135; }
+.map-zoom button:nth-child(2) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 72px;
+  border-inline: 1px solid #315246;
+  font-size: 11px;
+}
+.map-zoom span { color: #95baad; font-size: 10px; }
+@container battlefield (min-aspect-ratio: 7/6) {
+  .map-zoom { left: 10px; right: auto; bottom: 26%; width: calc(var(--rail) - 20px); flex-direction: column; }
+  .zoom-buttons { width: 100%; }
+  .map-zoom button { min-height: 38px; }
+  .map-zoom button:nth-child(2) { flex-direction: column; gap: 0; line-height: 1.4; }
+}
+[data-compact] .satellite-stage .map-zoom {
+  position: static;
+  width: fit-content;
+  margin: 0 auto 8px;
+}
+[data-compact] .satellite-stage .map-zoom button { min-width: 44px; min-height: 44px; }

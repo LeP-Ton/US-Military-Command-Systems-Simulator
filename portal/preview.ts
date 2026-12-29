@@ -1,7 +1,6 @@
 import type { AircraftModel } from "../packages/tactical/src/config/aircraftProfiles";
 import nighthawk from "../packages/tactical/src/assets/f117-top-silhouette.png";
 import { icon, jetShape } from "./symbols";
-import { terrainFor } from "@usaf/tactical-v2/terrain";
 import { satelliteMap } from "@usaf/tactical-v3";
 import { mapHeight, mapWidth, terrain } from "./terrain";
 
@@ -143,7 +142,8 @@ let paused = motion.matches;
 
 export function showPreview(container: HTMLElement, model: AircraftModel, t: Translate, satellite = false) {
   const { routes, markers, radars, legend } = scenario(model, t);
-  const background = satellite ? satelliteMap(terrainFor("ATLAS", model), "ATLAS", model === "F-35A") : terrain(model);
+  const valley = model === "F-35A";
+  const background = satellite ? satelliteMap(valley ? "DUNE" : "ATLAS", valley) : terrain(model);
   container.innerHTML = `
     <div class="chart" aria-hidden="true">
       <svg viewBox="0 0 ${mapWidth} ${mapHeight}" class="overlay">
