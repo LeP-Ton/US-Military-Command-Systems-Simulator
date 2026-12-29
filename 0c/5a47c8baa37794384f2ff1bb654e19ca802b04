@@ -1,0 +1,25 @@
+.agentdocs/workflow/REQ-20261229154444-第三代八种地域地貌/20261229154444-地域地表与样图.md
+  s_4a39f47d5f0b1e::t_9bba9f01e33afb 1-2,5
+.agentdocs/workflow/REQ-20261229145355-第三代地域风格/20261229145355-温带与中东荒漠.md
+  s_4a39f47d5f0b1e::t_84ee3531a69a22 4
+.agentdocs/workflow/REQ-20261229154444-第三代八种地域地貌/README.md
+  s_4a39f47d5f0b1e::t_d0e94959871dae 1-4,6-9,17-19
+.agentdocs/workflow/REQ-20261229134537-第三代公里比例卫星地图/README.md
+  s_4a39f47d5f0b1e::t_69f62184ba2fd0 11,14-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "0c5a47c8baa37794384f2ff1bb654e19ca802b04",
+  "prompts": {},
+  "sessions": {
+    "s_4a39f47d5f0b1e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab04-066e-7ee3-939d-0ba07a8304cb",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "liaopengtaolpt_v <liaopengtaolpt_v@didiglobal.com>"
+    }
+  }
+}
