@@ -1,0 +1,37 @@
+packages/tactical-v2/src/ui/TacticalMap.tsx
+  s_4a39f47d5f0b1e::t_bcb322a9cf31f4 10,18,31,164-165,168,172-173,177-179,197,211-212,214,253-254,256,520-521,537,634,718
+packages/tactical-v2/src/ui/mapCamera.ts
+  s_4a39f47d5f0b1e::t_76865cc493ac22 1,17-24,35,37-39,47,54,73,77
+packages/tactical-v2/src/ui/shadowLayer.ts
+  s_4a39f47d5f0b1e::t_368c43e7e30c35 1-139
+packages/tactical-v2/src/ui/TacticalMapStage.tsx
+  s_4a39f47d5f0b1e::t_7d4d703b217ba6 3,58-63,89-91,102
+packages/tactical-v2/src/ui/shadowGrid.ts
+  s_4a39f47d5f0b1e::t_80e877c4ddf111 1-76
+packages/tactical-v2/src/ui/mapCamera.test.ts
+  s_4a39f47d5f0b1e::t_8cb7458b2f20fc 2,26-47
+packages/tactical-v2/src/ui/shadowGrid.test.ts
+  s_4a39f47d5f0b1e::t_3dc490c12d7a5a 1-55
+packages/tactical-v2/src/ui/contourRaster.ts
+  s_4a39f47d5f0b1e::t_350a162fa009a6 4,11-36,38,40-47,53-54,61,64-65,75-76
+packages/tactical-v2/src/ui/terrain.css
+  s_4a39f47d5f0b1e::t_db0a4500cd532d 23-31
+packages/tactical-v2/src/ui/FleetTerminal.tsx
+  s_4a39f47d5f0b1e::t_83021f6191ba70 61,64,67-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "341d32deaf94de3bdf7687c9c4c6a77aa7fa86ea",
+  "prompts": {},
+  "sessions": {
+    "s_4a39f47d5f0b1e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab04-066e-7ee3-939d-0ba07a8304cb",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "liaopengtaolpt_v <liaopengtaolpt_v@didiglobal.com>"
+    }
+  }
+}
