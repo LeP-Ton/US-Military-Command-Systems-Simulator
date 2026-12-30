@@ -1,0 +1,148 @@
+/* 画布本身就是可操作的正方形，留白归外层容器。二、三代共用同一布局。 */
+.zoomable-stage {
+  container: battlefield / size;
+  --rail: 132px;
+  background: #06110f;
+}
+.zoomable-stage .tactical-map {
+  position: absolute;
+  /* 横栏布局给顶部操作区和底部图例分别留出空间，边界航点始终可见。 */
+  width: min(100cqw, 100cqh - 40px - 28px);
+  height: auto;
+  aspect-ratio: 1;
+  top: 40px;
+  bottom: 28px;
+  left: 0;
+  right: 0;
+  margin: auto;
+  box-shadow: 0 0 0 1px #345244;
+}
+.zoomable-stage .shadow-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  top: 4px;
+  left: 10px;
+  height: 32px;
+}
+.zoomable-stage .shadow-picker label, .zoomable-stage .shadow-key {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.zoomable-stage .shadow-picker select { color: #d8fff7; border: 1px solid #31594c; height: 30px; }
+.base-layers { display: flex; border: 1px solid #396153; background: #0b1e18; }
+.base-layers button { flex: 1 0 auto; white-space: nowrap; padding: 5px 9px; min-height: 28px; color: #b7d3c9; font: inherit; border: 0; background: transparent; }
+.base-layers button[aria-pressed="true"] { color: #d8fff7; background: #143c35; box-shadow: inset 0 -2px #55dfc5; }
+.base-layers button:hover { color: #fff; background-color: #244135; }
+.zoomable-stage .map-label { left: auto; top: 5px; right: 12px; flex-direction: column; align-items: end; gap: 2px; font-size: 10px; }
+.zoomable-stage .belief-toggle { top: 6px; right: 270px; }
+.zoomable-stage .map-legend { left: 0; bottom: 0; padding: 4px 8px; gap: 12px; background: none; border: 0; }
+
+/* 横向有足够余量时，把底图和选站控件停靠在战场外，留出完整的地图高度。 */
+@container battlefield (min-aspect-ratio: 7/6) {
+  .zoomable-stage .tactical-map {
+    width: min(100cqw - var(--rail), 100cqh);
+    top: 0;
+    bottom: 0;
+    left: max(var(--rail), (100cqw - 100cqh) / 2);
+    right: auto;
+  }
+  .zoomable-stage .map-label,
+  .zoomable-stage .shadow-picker,
+  .zoomable-stage .map-legend {
+    left: 10px;
+    right: auto;
+    width: calc(var(--rail) - 20px);
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .zoomable-stage .map-label { top: 16px; gap: 5px; line-height: 1.45; letter-spacing: 0; }
+  .zoomable-stage .map-label span:first-child { color: #d9eae1; font-weight: bold; text-wrap: balance; }
+  .zoomable-stage .shadow-picker { top: 90px; height: auto; gap: 16px; }
+  .zoomable-stage .shadow-picker label, .zoomable-stage .shadow-key { flex-direction: column; align-items: stretch; gap: 7px; }
+  .zoomable-stage .shadow-picker select { width: 100%; padding: 4px; }
+  .zoomable-stage .shadow-key { color: #bad4ca; }
+  .zoomable-stage .base-layers button { padding: 5px 2px; }
+  .zoomable-stage:lang(en) .base-layers { flex-direction: column; }
+  .zoomable-stage:lang(en) .shadow-picker { top: 110px; }
+  .zoomable-stage:lang(en) .belief-toggle { top: 316px; }
+  .zoomable-stage .belief-toggle { top: 268px; left: 10px; right: auto; width: calc(var(--rail) - 20px); white-space: normal; }
+  .zoomable-stage .map-legend {
+    bottom: 16px;
+    background: none;
+    border: 0;
+    border-top: 1px solid #25473d;
+    padding: 14px 0 0;
+    font-size: 10px;
+    letter-spacing: .02em;
+  }
+  .zoomable-stage .map-legend i { flex-shrink: 0; }
+}
+
+[data-compact] .zoomable-stage { container: none; }
+[data-compact] .zoomable-stage .tactical-map { position: static; width: min(100%, 78dvh); height: auto; }
+[data-compact] .zoomable-stage .shadow-picker { height: auto; gap: 6px 10px; margin: 0 10px 8px; }
+[data-compact] .zoomable-stage .base-layers button { min-height: 44px; padding: 6px 10px; }
+[data-compact] .zoomable-stage .shadow-picker select { min-height: 44px; }
+[data-compact] .zoomable-stage .map-label { flex-direction: row; align-items: center; }
+[data-compact] .zoomable-stage .map-legend { padding: 8px 10px; gap: 5px 10px; }
+[data-compact] .brand-mark { flex: 0 0 68px; width: 68px; }
+
+/* 使用现有侧栏或图例边上的空位，避免拦截地图边缘的航点。 */
+.map-zoom {
+  position: absolute;
+  z-index: 3;
+  right: 8px;
+  bottom: 1px;
+  display: flex;
+  align-items: center;
+  flex-direction: row-reverse;
+  gap: 12px;
+}
+.distance-scale {
+  display: grid;
+  justify-items: center;
+  font: 10px monospace;
+  color: #b4cfc5;
+}
+.distance-scale i { height: 5px; border: 1px solid #8ebaae; border-top: 0; }
+.zoom-buttons {
+  display: flex;
+  border: 1px solid #396153;
+  background: #0b1e18;
+}
+.map-zoom button {
+  min-width: 32px;
+  min-height: 24px;
+  border: 0;
+  background: transparent;
+  color: #bcf4e4;
+  font: 17px monospace;
+  cursor: pointer;
+  padding: 0 5px;
+}
+.map-zoom button:disabled { opacity: .36; cursor: default; }
+.map-zoom button:not(:disabled):hover { color: white; background: #244135; }
+.map-zoom button:nth-child(2) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 72px;
+  border-inline: 1px solid #315246;
+  font-size: 11px;
+}
+.map-zoom span { color: #95baad; font-size: 10px; }
+@container battlefield (min-aspect-ratio: 7/6) {
+  .map-zoom { left: 10px; right: auto; bottom: 26%; width: calc(var(--rail) - 20px); flex-direction: column; }
+  .zoom-buttons { width: 100%; }
+  .map-zoom button { min-height: 38px; }
+  .map-zoom button:nth-child(2) { flex-direction: column; gap: 0; line-height: 1.4; }
+}
+[data-compact] .zoomable-stage .map-zoom {
+  position: static;
+  width: fit-content;
+  margin: 0 auto 8px;
+}
+[data-compact] .zoomable-stage .map-zoom button { min-width: 44px; min-height: 44px; }

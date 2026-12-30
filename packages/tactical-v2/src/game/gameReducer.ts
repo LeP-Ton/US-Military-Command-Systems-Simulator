@@ -1,6 +1,6 @@
 import { gameReducer as campaignCommand, type GameAction } from "../../../tactical/src/game/gameReducer";
 import type { MissionSession, RunState } from "../../../tactical/src/domain/types";
-import { markTerrain, missionTerrain, type terrainFor } from "../domain/terrain";
+import { markTerrain, missionTerrain } from "../domain/terrain";
 import { advanceBattlefield, advanceFlight } from "../domain/battlefield";
 import { appendEvents, createGameEvent, createRun as baseRun } from "../../../tactical/src/domain/factories";
 import { canAttackTarget, isInsideExtraction } from "../../../tactical/src/domain/missionRules";
@@ -19,11 +19,11 @@ export function createRun(seed?: string): RunState {
   return withoutZones(baseRun(seed));
 }
 
-export function gameReducer(state: RunState, action: GameAction, generate?: typeof terrainFor): RunState {
+export function gameReducer(state: RunState, action: GameAction): RunState {
   // 战役结算、编辑与起飞命令跨代共用。模拟推进由二代单独接管。
   if (action.type !== "TICK") {
     const next = withoutZones(campaignCommand(state, action));
-    if (generate && action.type === "START" && state.currentMission?.status === "PLANNING" && next.currentMission?.status === "RUNNING") {
+    if (action.type === "START" && state.currentMission?.status === "PLANNING" && next.currentMission?.status === "RUNNING") {
       return { ...next, currentMission: markTerrain(next.currentMission) };
     }
     return next;
@@ -31,7 +31,7 @@ export function gameReducer(state: RunState, action: GameAction, generate?: type
   const mission = state.currentMission;
   if (!mission) return state;
   if (mission.status !== "RUNNING") return state;
-  const surface = missionTerrain(mission, "F-117", generate);
+  const surface = missionTerrain(mission, "F-117");
   const result = advanceFlight(mission.aircraft, mission.route, mission, action.deltaSeconds, "F-117", surface);
   const aircraft = result.aircraft;
   const autoAttack = canAttackTarget({ ...mission, aircraft });

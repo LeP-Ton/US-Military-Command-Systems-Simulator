@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { terrainFactor, terrainFor } from "./terrain";
+import { missionTerrain, terrainFactor, terrainFor } from "./terrain";
 import { estimateShadow, visibleSites } from "./shadow";
 import { calculateDetectionFactors } from "./detectionModel";
 import { createRun, gameReducer } from "../game/gameReducer";
@@ -59,6 +59,8 @@ describe("二代高程与遮蔽", () => {
     let run = createRun("GEN2");
     const mission = run.currentMission!;
     expect(mission.terrain).toEqual([]);
+    const planned = missionTerrain(mission);
+    expect(planned.sampleStep).toBe(1);
     run = gameReducer(run, { type: "SELECT_CAMPAIGN_NODE", nodeId: run.campaign.nodes[0].id });
     run = gameReducer(run, { type: "ADD_WAYPOINT", position: mission.target.position });
     run = gameReducer(run, { type: "START" });
@@ -67,6 +69,8 @@ describe("二代高程与遮蔽", () => {
     saveRunProgress(run);
     const loaded = loadRunProgress()!;
     expect(loaded.currentMission?.seed).toBe(mission.seed);
+    expect(loaded.currentMission).toMatchObject({ terrainVersion: "km-2" });
+    expect(missionTerrain(loaded.currentMission!)).toBe(planned);
     expect(loaded.currentMission?.route).toEqual(run.currentMission!.route);
     expect(loaded.currentMission?.status).toBe("RUNNING");
     expect(localStorage.getItem(classicKey)).toBe("classic");
@@ -90,11 +94,12 @@ describe("二代高程与遮蔽", () => {
     const loaded = loadRunProgress()!;
     expect(loaded.currentMission?.seed).not.toBe(m.seed);
     expect(loaded.missionDebriefs[id].mission.seed).toBe(m.seed);
+    expect(missionTerrain(loaded.missionDebriefs[id].mission)).toBe(missionTerrain(m));
     expect(loaded.missionDebriefs[id].mission.target.destroyed).toBe(true);
   });
 });
 
-it("同一行动代码的山地与河谷分开缓存，机群重复取用同一地表", () => {
+it("旧版同一行动代码的山地与河谷分开缓存，机群重复取用同一地表", () => {
   const valley = terrainFor("FIELD", "F-35A");
   expect(valley).toBe(terrainFor("FIELD", "F-35A"));
   expect(valley.elevation(500, 500)).not.toBe(terrainFor("FIELD").elevation(500, 500));

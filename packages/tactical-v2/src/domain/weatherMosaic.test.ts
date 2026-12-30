@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRun } from "../game/gameReducer";
 import { advanceWeather } from "../../../tactical/src/domain/weatherSystem";
-import { terrainFor } from "./terrain";
+import { missionTerrain, terrainFor } from "./terrain";
 import { weatherPhase } from "./weatherPhase";
 import { weatherDensity } from "./weatherDensity";
 import { advanceFlight } from "./battlefield";
@@ -53,7 +53,7 @@ describe("二代天气格", () => {
 
   it.each(["F-117", "F-35A"] as const)("%s 地形修正后的雾区覆盖同步到实际飞行和雷达", model => {
     const fog = { ...storm, kind: "FOG" as const };
-    const terrain = terrainFor(mission.seed, model);
+    const terrain = missionTerrain(mission, model);
     const grid = weatherMosaic(fog, terrain, 0);
     const plain = weatherMosaic(fog, flat, 0);
     const i = grid.levels.findIndex((value, n) => !!value !== !!plain.levels[n]);

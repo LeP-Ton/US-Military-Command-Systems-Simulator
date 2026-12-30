@@ -1,5 +1,5 @@
-import { clamp, mix, type texture } from "./terrainMath";
-import type { Region } from "./region";
+import { clamp, mix, type texture } from "@usaf/tactical-v2/geography/terrainMath";
+import type { Region } from "@usaf/tactical-v2/geography/region";
 
 // 高程与坡度均使用游戏相对值。低处近水缓坡适宜耕种，紧邻水体的饱和地带优先成为湿地。
 export function coverAt(h: number, slope: number, distance: number, vegetation: number, valley: boolean) {

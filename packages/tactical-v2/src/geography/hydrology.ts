@@ -1,7 +1,7 @@
 import { temperate, type Region } from "./region";
-import { extentKm, type Landscape } from "./geography";
+import { extentKm, mix, type Landscape } from "./landscape";
 
-// 水文图只供卫星成像。汇流量按上游面积（平方公里）计，水位是沿出口回溯的最低溢流高度。
+// 水文图只用于底图绘制。汇流量按上游面积（平方公里）计，水位是沿出口回溯的最低溢流高度。
 export const spacing = 2;
 export const side = extentKm / spacing + 1;
 const count = side * side;
@@ -359,6 +359,9 @@ export function mainBed(y: number) {
   return 3.8 - .7 * y / extentKm;
 }
 
+// 各级支流的物理宽度，单位为公里。不同底图各自处理不足一个像素的细线。
+export const courseWidths = [.12, .23, .46, .84];
+
 export interface Course {
   tier: number;
   points: number[];
@@ -471,4 +474,32 @@ export function watershed(field: Landscape) {
     cache.set(field, map);
   }
   return map;
+}
+
+type Network = ReturnType<typeof watershed>;
+
+// 水深和距水源距离使用同一网格。亚公里岸线扰动只影响着色。
+export function sampleWater(grid: Float32Array, x: number, y: number) {
+  const u = x / spacing, v = y / spacing;
+  const i = Math.min(side - 2, Math.floor(u)), j = Math.min(side - 2, Math.floor(v));
+  const k = j * side + i;
+  return mix(mix(grid[k], grid[k + 1], u - i), mix(grid[k + side], grid[k + side + 1], u - i), v - j);
+}
+
+// 岸线取相邻水格的真实溢流高度。不能把两公里网格间的陆地高度插值成水面。
+export function lakeDepth(map: Pick<Network, "depth" | "floor">, x: number, y: number, height: number) {
+  const approximate = sampleWater(map.depth, x, y);
+  if (approximate <= -.8) return approximate;
+  const i = Math.min(side - 2, Math.floor(x / spacing)) + Math.min(side - 2, Math.floor(y / spacing)) * side;
+  const { depth, floor } = map;
+  const wet = depth[i] > 0 ? i : depth[i + 1] > 0 ? i + 1 : depth[i + side] > 0 ? i + side : i + side + 1;
+  if (depth[wet] <= 0) return -3;
+  return Math.min(approximate + .22, floor[wet] + depth[wet] - height);
+}
+
+export function oldChannel(map: Network, y: number, riverX: number) {
+  for (const bend of map.bends) {
+    const point = bendAt(bend, y, riverX);
+    if (point) return point;
+  }
 }

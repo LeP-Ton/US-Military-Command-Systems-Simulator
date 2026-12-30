@@ -2,7 +2,7 @@ import { drawWaterways } from "./waterways";
 import { drawPicture } from "./picture";
 import type { SatelliteLayer } from "@usaf/tactical-v2/edition";
 import type { HeightField } from "@usaf/tactical-v2/terrain";
-import { clamp, extentKm, landscape, type Landscape } from "./geography";
+import { clamp, extentKm, landscape, type Landscape } from "@usaf/tactical-v2/geography/landscape";
 import { rasterRows, renderSatellite, resolution } from "./raster";
 
 export { renderSatellite };
@@ -115,7 +115,6 @@ const refine: SatelliteLayer["refine"] = (field, seed, valley, ready) => {
 };
 
 export const satelliteLayer: SatelliteLayer = {
-  terrain: landscape,
   map: (field, seed, valley) => latest?.field === field ? latest.image : preview(field, seed, valley, true),
   refine, drawBase, draw: drawPicture, lightAt,
 };

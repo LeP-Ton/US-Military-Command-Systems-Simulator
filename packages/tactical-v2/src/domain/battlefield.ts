@@ -8,15 +8,15 @@ import type { AircraftState, MissionSession, RouteState } from "../../../tactica
 import { advanceWeather } from "../../../tactical/src/domain/weatherSystem";
 import { aircraftProfiles, type AircraftModel } from "../../../tactical/src/config/aircraftProfiles";
 import { advanceAutopilot } from "../../../tactical/src/domain/autopilot";
-import { terrainFor, type HeightField } from "./terrain";
+import { missionTerrain, type HeightField } from "./terrain";
 import { mosaicSpeedFactor } from "./weatherMosaic";
 
 // 二代在过渡期使用连续速度倍率，沿用公共自动驾驶与按真实距离扣油的规则。
 export function advanceFlight(
   aircraft: AircraftState, route: RouteState, mission: Pick<MissionSession, "weather" | "seed" | "elapsedMs">,
-  dt: number, model: AircraftModel, surface?: HeightField,
+  dt: number, model: AircraftModel, surface: HeightField = missionTerrain(mission, model),
 ) {
-  const factor = mosaicSpeedFactor(aircraft.position, mission.weather, surface ?? terrainFor(mission.seed, model), mission.elapsedMs);
+  const factor = mosaicSpeedFactor(aircraft.position, mission.weather, surface, mission.elapsedMs);
   const speed = aircraftProfiles[model].cruiseSpeed * factor;
   const result = advanceAutopilot({ ...aircraft, speed }, route, Math.min(dt, aircraft.fuelRemaining / speed));
   return {
@@ -31,7 +31,7 @@ export function advanceBattlefield(
   tracks: readonly RadarTrack[],
   attacks: number,
   deltaSeconds: number,
-  surface?: HeightField,
+  surface: HeightField,
 ) {
   const elapsedMs = mission.elapsedMs + deltaSeconds * 1000;
   const weather = advanceWeather(mission.weather, elapsedMs);

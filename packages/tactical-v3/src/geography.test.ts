@@ -1,23 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { missionTerrain, markTerrain, terrainFor, terrainFactor } from "@usaf/tactical-v2/terrain";
-import { landscape } from "./geography";
+import { landscape } from "@usaf/tactical-v2/geography/landscape";
 import { renderSatellite, resolution } from "./raster";
 
 describe("第三代公里地表", () => {
   const seed = "ATLAS:C0-0-M01";
-  it.each(["F-117", "F-35A"] as const)("%s 预览、在途恢复、历史任务和二代进度各用对应地表", model => {
+  it.each(["F-117", "F-35A"] as const)("%s 预览、在途恢复、历史任务按版本选择地表", model => {
     const classic = terrainFor(seed, model);
     const current = landscape(seed, model);
     const plan = { seed, elapsedMs: 0 };
     const active = { seed, elapsedMs: 12935 };
-    expect(missionTerrain(plan, model)).toBe(classic);
-    expect(missionTerrain(plan, model, landscape)).toBe(current);
-    expect(missionTerrain(active, model, landscape)).toBe(classic);
+    expect(missionTerrain(plan, model)).toBe(current);
+    expect(missionTerrain(active, model)).toBe(classic);
     const saved = JSON.parse(JSON.stringify(markTerrain(active)));
     expect(saved.terrainVersion).toBe("km-2");
-    expect(missionTerrain(saved, model, landscape)).toBe(current);
-    expect(missionTerrain(saved, model)).toBe(classic);
-    const old = missionTerrain({ ...saved, terrainVersion: "km-1" }, model, landscape);
+    expect(missionTerrain(saved, model)).toBe(current);
+    const old = missionTerrain({ ...saved, terrainVersion: "km-1" }, model);
     expect(old).toBe(landscape(seed, model, "km-1"));
     expect(old).not.toBe(current);
     expect(old.elevation(123, 456)).toBe(model === "F-117" ? 19.685665130615234 : 17.777935028076172);

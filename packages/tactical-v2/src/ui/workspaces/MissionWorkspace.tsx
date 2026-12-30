@@ -1,6 +1,5 @@
 import { aircraftProfiles } from "../../../../tactical/src/config/aircraftProfiles";
 import type { ReactNode } from "react";
-import { useEdition } from "../../edition";
 import { missionTerrain } from "../../domain/terrain";
 import { mosaicSpeedFactor } from "../../domain/weatherMosaic";
 import { simulationToMapPosition } from "../../../../tactical/src/domain/mapCoordinates";
@@ -46,14 +45,13 @@ interface MissionWorkspaceProps {
 export function MissionWorkspace(props: MissionWorkspaceProps) {
   const { copy } = useI18n();
   const { mission, selectedIndex, onSelect, dispatch, showBelief, canUseAiDebug, onToggleBelief, mapSelection, onMapSelectionChange } = props;
-  const { satellite } = useEdition();
   const grounded = props.flightTelemetry?.airborne === false;
   const elapsedMs = props.flightTelemetry ? props.flightTelemetry.elapsedMs : mission.elapsedMs;
   const activeWaypoint = grounded ? undefined : mission.route.waypoints[mission.route.activeWaypointIndex];
   const recentEvents = mission.events.slice(-5).reverse();
   const visibleRadarIntel = mission.radarIntel.filter((report) => report.level !== "UNKNOWN");
   const weatherSpeedFactor = grounded ? 1 : mosaicSpeedFactor(
-    mission.aircraft.position, mission.weather, missionTerrain(mission, props.overlay?.aircraftLabel, satellite?.terrain), mission.elapsedMs,
+    mission.aircraft.position, mission.weather, missionTerrain(mission, props.overlay?.aircraftLabel), mission.elapsedMs,
   );
   const aircraftMapPosition = simulationToMapPosition(mission.aircraft.position);
 

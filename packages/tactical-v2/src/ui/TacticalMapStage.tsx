@@ -1,6 +1,6 @@
 import { visibleSites } from "../domain/shadow";
 import { useEdition } from "../edition";
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { MissionSession } from "../../../tactical/src/domain/types";
 import type { GameAction } from "../game/gameReducer";
 import { F35Legend } from "../../../tactical/src/ui/F35Silhouette";
@@ -55,6 +55,12 @@ export function TacticalMapStage({
   const { copy, language } = useI18n();
   const { satellite } = useEdition();
   const [contoursActive, setContoursActive] = useState(false);
+  const [followedId, setFollowedId] = useState<string>();
+  const stopFollowing = useCallback(() => setFollowedId(undefined), []);
+  const trackable = !satellite && variant === "MISSION" && mission.status === "RUNNING"
+    && (!mapSelection || mapSelection.kind === "AIRCRAFT") ? overlay?.selectedAircraftId ?? "F-117" : undefined;
+  const following = !!trackable && followedId === trackable;
+  useEffect(stopFollowing, [trackable, mission.seed, stopFollowing]);
   const sites = visibleSites(mission, showBelief);
   const selected = mapSelection?.kind === "RADAR" ? sites.find(site => site.id === mapSelection.id) : undefined;
   const zh = language === "zh";
@@ -65,7 +71,7 @@ export function TacticalMapStage({
     ? copy.stage.realRadarContact
     : variant === "DEBRIEF" ? copy.stage.missionRadarIntel : copy.stage.radarIntelError;
 
-  return <section ref={satellite ? showCompactMap : undefined} className={satellite ? "map-stage satellite-stage" : "map-stage"} data-tutorial="tactical-map">
+  return <section ref={showCompactMap} className={`map-stage zoomable-stage ${satellite ? "satellite-stage" : "contour-stage"}`} data-tutorial="tactical-map">
     <div className="map-label"><span>{copy.stage.title[variant]}</span><span>{resolvedStatus}</span></div>
     {toolbar}
     <div className="shadow-picker">
@@ -80,6 +86,9 @@ export function TacticalMapStage({
           {sites.map(site => <option key={site.id} value={site.id}>{site.id}{site.radius ? " ?" : ""}</option>)}
         </select>
       </label>
+      {trackable && <button className="follow-aircraft" aria-pressed={following} onClick={() => setFollowedId(following ? undefined : trackable)}>
+        {zh ? "跟随" : "Follow"} {trackable}
+      </button>}
       {selected && <div className="shadow-key" role="status">
         {!selected.range ? (zh ? "覆盖范围未知" : "Range unknown") : <>
           <span>{zh ? "遮蔽" : "Masked"}</span>
@@ -88,8 +97,9 @@ export function TacticalMapStage({
       </div>}
     </div>
     <TacticalMap
-      key={satellite ? mission.seed : undefined}
+      key={mission.seed}
       layer={satellite}
+      follow={following ? { position: mission.aircraft.position, stop: stopFollowing } : undefined}
       contoursActive={contoursActive}
       onMapSelectionChange={onMapSelectionChange}
       mission={mission}

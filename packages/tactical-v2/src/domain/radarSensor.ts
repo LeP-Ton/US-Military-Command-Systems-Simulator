@@ -1,4 +1,4 @@
-import { terrainFor, type HeightField } from "./terrain";
+import type { HeightField } from "./terrain";
 import { gameConfig } from "../../../tactical/src/config/gameConfig";
 import { aircraftProfiles, type AircraftModel } from "../../../tactical/src/config/aircraftProfiles";
 import { SeededRandom } from "../../../tactical/src/core/SeededRandom";
@@ -25,7 +25,7 @@ export function advanceRadarTracks(
   timestamp: number,
   deltaSeconds: number,
   scanRateModifier = 1,
-  surface?: HeightField,
+  surface: HeightField,
 ): RadarSimulationResult {
   const contacts: RadarContact[] = [];
   const nextRadars = radars.map((radar) => {
@@ -54,7 +54,7 @@ export function advanceRadarTracks(
       accumulator -= effectiveScanInterval;
       scanCount += 1;
       for (const { aircraft, aircraftId, model = "F-117" } of tracks) {
-        const factors = calculateDetectionFactors(nextRadar, aircraft, surface ?? terrainFor(missionSeed, model), weather, timestamp);
+        const factors = calculateDetectionFactors(nextRadar, aircraft, surface, weather, timestamp);
         const signature = aircraftId === undefined ? "" : `:${aircraftId}`;
         const random = new SeededRandom(`${missionSeed}:${radar.id}:${scanCount}${signature}`);
         // 机型倍率只参与发现判定，接触置信度继续使用基础探测概率。

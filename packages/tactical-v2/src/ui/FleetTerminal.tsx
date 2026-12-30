@@ -58,13 +58,18 @@ export function FleetTerminal({ chapter, subtitle, seed, onReset, running, simul
 }
 
 function FleetWorkspace({ view }: { view: FleetTacticalView }) {
+  const { generation } = useEdition();
   const [selectedIndex, onSelect] = useState<number | null>(null);
   const [mapSelection, setMapSelection] = useState<MapElementSelection | null>(null);
-  // 切机后保留对同一部雷达的研判，清除上一架飞机的航点选择。
+  // 二代从地图元素列表切机时，保留刚点选的机号，避免先清掉它的定位框。
   useEffect(() => {
     onSelect(null);
-    setMapSelection(previous => previous?.kind === "RADAR" ? previous : null);
-  }, [view.overlay.selectedAircraftId]);
+    setMapSelection(previous => {
+      if (previous?.kind === "RADAR") return previous;
+      return generation === 2 && previous?.kind === "AIRCRAFT" && previous.id === view.overlay.selectedAircraftId
+        ? previous : null;
+    });
+  }, [generation, view.overlay.selectedAircraftId]);
   const selectElement = (selection: MapElementSelection | null) => {
     if (selection?.kind === "AIRCRAFT" && selection.id && selection.id !== view.overlay.selectedAircraftId) {
       onSelect(null);

@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { generateCampaign } from "../../tactical/src/procedural/campaignGenerator";
 import { desertCoverAt } from "./ecology";
-import { landscape } from "./geography";
-import { watershed } from "./hydrology";
+import { landscape } from "@usaf/tactical-v2/geography/landscape";
+import { sampleWater, watershed } from "@usaf/tactical-v2/geography/hydrology";
 import { renderSatellite } from "./raster";
-import { desert, regionFor, temperate } from "./region";
-import { sampleWater } from "./waterways";
+import { desert, regionFor, temperate } from "@usaf/tactical-v2/geography/region";
 
 describe("第三代地域风格", () => {
   it("同一行动代码跨篇章和节点保持地域，节点仍生成各自的地形", () => {

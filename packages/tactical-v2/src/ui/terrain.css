@@ -1,3 +1,5 @@
+@import "./mapViewport.css";
+
 /* 控件留在地图边缘，窄屏时和图例一样进入正常布局。 */
 .map-label { color: #a6c6bb; text-shadow: 0 1px 3px #000; }
 .map-legend { color: #afcfc4; }
@@ -18,5 +20,14 @@
   content: ""; display: inline-block; margin-right: 5px; width: 14px; height: 8px; background: #48dbff99;
 }
 .shadow-key span + span::before { background: repeating-linear-gradient(135deg,#fad173 0 2px,transparent 2px 4px); }
+.contour-stage .shadow-key span + span::before { background: repeating-linear-gradient(135deg,#dace9e 0 1px,transparent 1px 5px); }
+.contour-stage:has(.tactical-map[aria-busy="true"]) .shadow-key::after { content: "…"; }
+.contour-stage .follow-aircraft {
+  color: #bcdbd1; border: 1px solid #396153; background: #0b1e18;
+  font: inherit; min-height: 30px; padding: 4px 8px; cursor: pointer;
+}
+.contour-stage .follow-aircraft:hover { background: #244135; }
+.contour-stage .follow-aircraft[aria-pressed="true"] { color: #d8fff7; background: #143c35; box-shadow: inset 0 -2px #55dfc5; }
+[data-compact] .contour-stage .follow-aircraft { min-height: 44px; }
 [data-compact] .shadow-picker { position: static; display: flex; flex-wrap: wrap; margin: 0 10px 6px; }
 [data-compact] .shadow-picker select { min-height: 30px; }

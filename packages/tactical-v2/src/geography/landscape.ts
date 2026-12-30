@@ -1,5 +1,5 @@
 import { regionFor, type Region } from "./region";
-import { terrainFor, type HeightField, type TerrainVersion } from "@usaf/tactical-v2/terrain";
+import { terrainFor, type HeightField, type TerrainVersion } from "./classic";
 import { clamp, extentKm, mix, smooth, texture } from "./terrainMath";
 import { regionalGrid } from "./landforms";
 

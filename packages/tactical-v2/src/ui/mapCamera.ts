@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import type { Vector2 } from "../edition";
 
 // 视口左上角取全图归一化坐标，窗口重排时中心位置与倍率不变。
@@ -14,6 +14,14 @@ export function reframe(view: Camera, zoom: number, from = middle, to = from): C
   return { x: axis("x"), y: axis("y"), zoom };
 }
 
+// 定位和手势使用同一归一化坐标及边界。只有主动跟随时才持续居中。
+export function focusPoint(view: Camera, point: Vector2, follow = false): Camera {
+  const visible = (axis: keyof Vector2) => point[axis] >= view[axis] && point[axis] <= view[axis] + 1 / view.zoom;
+  if (view.zoom === 1 || (!follow && visible("x") && visible("y"))) return view;
+  const next = reframe(fullMap, view.zoom, point, middle);
+  return next.x === view.x && next.y === view.y ? view : next;
+}
+
 type Point = { clientX: number; clientY: number };
 function local(canvas: HTMLCanvasElement, p: Point) {
   const rect = canvas.getBoundingClientRect();
@@ -24,22 +32,26 @@ function midpoint(a: Point, b: Point) {
   return { clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 };
 }
 
-export function useMapCamera(ref: RefObject<HTMLCanvasElement>, enabled: boolean) {
+export function useMapCamera(ref: RefObject<HTMLCanvasElement>, onManualMove?: () => void) {
   const [view, setView] = useState(fullMap);
+  const locate = useCallback((point: Vector2, follow = false) => {
+    setView(v => focusPoint(v, point, follow));
+  }, []);
   const fingers = useRef(new Map<number, Point>()).current;
   const pending = useRef<Point>();
   useEffect(() => {
     const canvas = ref.current;
-    if (!canvas || !enabled) return;
+    if (!canvas) return;
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
+      onManualMove?.();
       const at = local(canvas, e);
       const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1);
       setView(v => reframe(v, v.zoom * Math.exp(-delta * .0025), at));
     };
     canvas.addEventListener("wheel", wheel, { passive: false });
     return () => canvas.removeEventListener("wheel", wheel);
-  }, [ref, enabled]);
+  }, [ref, onManualMove]);
 
   function down(e: PointerEvent<HTMLCanvasElement>) {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -58,9 +70,11 @@ export function useMapCamera(ref: RefObject<HTMLCanvasElement>, enabled: boolean
     const canvas = e.currentTarget;
     if (fingers.size === 1) {
       if (draggingWaypoint) return false;
+      onManualMove?.();
       const from = local(canvas, old), to = local(canvas, point);
       setView(v => reframe(v, v.zoom, from, to));
     } else if (fingers.size === 2) {
+      onManualMove?.();
       const other = [...fingers.values()].find(p => p !== point)!;
       const ratio = distance(point, other) / Math.max(1, distance(old, other));
       const from = local(canvas, midpoint(old, other)), to = local(canvas, midpoint(point, other));
@@ -76,8 +90,10 @@ export function useMapCamera(ref: RefObject<HTMLCanvasElement>, enabled: boolean
     return tap;
   }
 
-  return { view, down, move, up, multitouch: () => fingers.size > 1,
-    reset: () => setView(fullMap),
-    step: (direction: number) => setView(v => reframe(v, Math.round((v.zoom + direction) * 10) / 10)),
+  return { view, locate, down, move, up, multitouch: () => fingers.size > 1,
+    reset: () => { onManualMove?.(); setView(fullMap); },
+    step(direction: number) {
+      setView(v => reframe(v, Math.round((v.zoom + direction) * 10) / 10));
+    },
   };
 }

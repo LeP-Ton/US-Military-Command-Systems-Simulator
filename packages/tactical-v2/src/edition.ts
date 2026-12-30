@@ -4,7 +4,7 @@ import type { MapOverlay } from "../../tactical/src/ui/mapOverlay";
 import type { MapElementSelection } from "../../tactical/src/ui/mapSelection";
 import type { MissionSession, RadarType, Vector2 } from "../../tactical/src/domain/types";
 import type { LocaleCatalog } from "../../tactical/src/i18n/I18n";
-import type { HeightField, terrainFor } from "./domain/terrain";
+import type { HeightField } from "./domain/terrain";
 import type { Site } from "./domain/shadow";
 
 export type { RouteObstacle, RouteSegment, Vector2 };
@@ -40,7 +40,6 @@ export interface TacticalPicture {
 }
 
 export interface SatelliteLayer {
-  terrain: typeof terrainFor;
   drawBase(ctx: CanvasRenderingContext2D, image: HTMLCanvasElement, field: HeightField, scale: number): void;
   refine(field: HeightField, seed: string, valley: boolean, ready: (image: HTMLCanvasElement) => void): () => void;
   map(field: HeightField, seed: string, valley: boolean): HTMLCanvasElement;

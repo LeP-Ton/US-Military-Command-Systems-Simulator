@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { generateCampaign } from "../../tactical/src/procedural/campaignGenerator";
-import { landscape, type Landscape } from "./geography";
-import { watershed } from "./hydrology";
-import { regionalGrid } from "./landforms";
+import { landscape, type Landscape } from "@usaf/tactical-v2/geography/landscape";
+import { watershed } from "@usaf/tactical-v2/geography/hydrology";
+import { regionalGrid } from "@usaf/tactical-v2/geography/landforms";
 import { renderSatellite } from "./raster";
-import { regionFor, regions } from "./region";
+import { regionFor, regions } from "@usaf/tactical-v2/geography/region";
 
 // 演示代码和地域是一组回归样本，避免调整地域清单时静默改变整个任务网络。
 const examples = [

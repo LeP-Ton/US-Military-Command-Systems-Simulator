@@ -1,3 +1,4 @@
+import { missionTerrain, terrainFor } from "@usaf/tactical-v2/terrain";
 import { describe, expect, it } from "vitest";
 import {
   confirmRoutes, editRoute, endMission, frameIds, freshCampaign, home, prepare, previewOperation, tick,
@@ -26,8 +27,22 @@ describe("二代机群", () => {
     expect(frames[0].flight!.elapsedMs).toBeCloseTo(1000);
     const saved = restoreCampaign(JSON.parse(JSON.stringify(state)))!;
     expect(saved.operation!.battlefield.seed).toBe(battlefield.seed);
+    expect(saved.operation!.battlefield).toMatchObject({ terrainVersion: "km-2" });
+    expect(missionTerrain(saved.operation!.battlefield, "F-35A")).toBe(missionTerrain(preview.battlefield, "F-35A"));
     expect(saved.operation!.frames).toEqual(frames);
     expect(restoreCampaign({ ...state, rules: undefined })).toBeUndefined();
+  });
+
+  it("旧任务中追加架次不替换四公里地表", () => {
+    let state = tick(confirmRoutes(plan()));
+    const stored = JSON.parse(JSON.stringify(state));
+    delete stored.operation.battlefield.terrainVersion;
+    state = restoreCampaign(stored)!;
+    state = editRoute(state, "A-03", { type: "ADD_WAYPOINT", position: { x: home.x + 20, y: home.y } });
+    const op = tick(confirmRoutes(state)).operation!;
+    expect(op.frames[2].flight).toBeDefined();
+    expect(op.battlefield).not.toHaveProperty("terrainVersion");
+    expect(missionTerrain(op.battlefield, "F-35A")).toBe(terrainFor(op.battlefield.seed, "F-35A"));
   });
 
   it("回收后保留航线并等待手动确认，再次出动沿用战场", () => {

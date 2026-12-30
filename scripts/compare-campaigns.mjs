@@ -82,7 +82,7 @@ function simulate(job, solo, fleet, dt, preview, cache) {
   // 附加样本：只使用界面报告和二代同一套遮蔽分档。在短折线和原航段中按读图评分选路。
   function planner(field, m) {
     if (mode !== "preview" && mode !== "reports") return;
-    const surface = preview.terrainFor(field.seed, single ? "F-117" : "F-35A");
+    const surface = preview.missionTerrain(field, single ? "F-117" : "F-35A");
     const sites = preview.visibleSites(field, false).filter(s => s.range);
     const layers = sites.map(s => mode === "reports"
       ? p => (dist(p, s.position) <= s.range ? "clear" : "outside")
@@ -256,13 +256,13 @@ const runner = `
   import * as fleet1 from "./apps/usaf/f35a/tactical-command/src/game";
   import * as fleet2 from "./apps/usaf/f35a/tactical-command-v2/src/game";
   import * as shadow from "./packages/tactical-v2/src/domain/shadow";
-  import { terrainFor } from "./packages/tactical-v2/src/domain/terrain";
+  import { missionTerrain } from "./packages/tactical-v2/src/domain/terrain";
   import { simulationStepSeconds } from "@usaf/tactical";
   const simulate = ${simulate.toString()};
   parentPort.on("message", ({ policies, ...job }) => {
     const cache = new Map();
     const run = trial => simulate(trial, [{ createRun, gameReducer }, solo2], [fleet1, fleet2],
-      simulationStepSeconds, { ...shadow, terrainFor }, cache);
+      simulationStepSeconds, { ...shadow, missionTerrain }, cache);
     parentPort.postMessage(policies ? policies.map(policy => run({ ...job, policy })) : [run(job)]);
   });
 `;

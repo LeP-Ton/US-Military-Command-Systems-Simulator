@@ -16,7 +16,7 @@ import {
 import { restoreCampaign } from "./persistence";
 
 export function F35AChapter() {
-  const { generation, satellite } = useEdition();
+  const { generation } = useEdition();
   const prefix = "usaf:f35a-v" + generation;
   const { copy, language } = useI18n();
   const debug = useMemo(() => import.meta.env.DEV && new URLSearchParams(window.location.search).get("ai-debug") === "1", []);
@@ -33,7 +33,7 @@ export function F35AChapter() {
   const op = active ?? inspection ?? (replay ? state.debriefs[replay]
     : result && (result.snapshot ?? state.debriefs[result.mission]));
   const running = active?.status === "running";
-  const simulation = useBattleClock(running, setState, (current, dt) => tick(current, dt, satellite?.terrain));
+  const simulation = useBattleClock(running, setState, (current, dt) => tick(current, dt));
   const strength = state.roster.length + "/" + frameIds.length;
   const zh = language === "zh";
   const subtitle = op || completed.includes("final")
@@ -100,7 +100,7 @@ export function F35AChapter() {
       controls: <>
         <MissionControls missionType={node.type} status={running && !ready && airborne ? "RUNNING" : mission.status}
           running={running} onReturn={returnToNetwork} canConfirm={dispatchable.length > 0}
-          onConfirm={active ? () => setState(current => confirmRoutes(current, satellite?.terrain)) : undefined}
+          onConfirm={active ? () => setState(current => confirmRoutes(current)) : undefined}
           onOpenDebrief={result?.success ? () => setReplay(op.mission) : undefined}>
           {result && <p className="fleet-result">{copy.fleet.recoveries} {result.recoveries} · {copy.fleet.losses} {result.losses}</p>}
           {result && !completed.includes("final") && <p className="hint">

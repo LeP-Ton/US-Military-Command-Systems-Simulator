@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { coverAt } from "./ecology";
-import { extentKm, landscape } from "./geography";
-import { bendAt, drainage, mainBed, side, spacing, watershed } from "./hydrology";
-import { lakeDepth, sampleWater } from "./waterways";
+import { extentKm, landscape } from "@usaf/tactical-v2/geography/landscape";
+import { bendAt, drainage, lakeDepth, mainBed, sampleWater, side, spacing, watershed } from "@usaf/tactical-v2/geography/hydrology";
 
 const seed = "ATLAS:C0-0-M01";
 const index = (x: number, y: number) => (y * side + x) / spacing;

@@ -1,42 +1,13 @@
-import { temperate, type Region } from "./region";
-import { clamp, extentKm, mix, type Landscape } from "./geography";
-import { bendAt, side, spacing, watershed, type Course } from "./hydrology";
-
-type Network = ReturnType<typeof watershed>;
-
-// 水深和距水源距离使用同一网格。亚公里岸线扰动只影响着色。
-export function sampleWater(grid: Float32Array, x: number, y: number) {
-  const u = x / spacing, v = y / spacing;
-  const i = Math.min(side - 2, Math.floor(u)), j = Math.min(side - 2, Math.floor(v));
-  const k = j * side + i;
-  return mix(mix(grid[k], grid[k + 1], u - i), mix(grid[k + side], grid[k + side + 1], u - i), v - j);
-}
-
-// 岸线取相邻水格的真实溢流高度。不能把两公里网格间的陆地高度插值成水面。
-export function lakeDepth(map: Pick<Network, "depth" | "floor">, x: number, y: number, height: number) {
-  const approximate = sampleWater(map.depth, x, y);
-  if (approximate <= -.8) return approximate;
-  const i = Math.min(side - 2, Math.floor(x / spacing)) + Math.min(side - 2, Math.floor(y / spacing)) * side;
-  const { depth, floor } = map;
-  const wet = depth[i] > 0 ? i : depth[i + 1] > 0 ? i + 1 : depth[i + side] > 0 ? i + side : i + side + 1;
-  if (depth[wet] <= 0) return -3;
-  return Math.min(approximate + .22, floor[wet] + depth[wet] - height);
-}
-
-export function oldChannel(map: Network, y: number, riverX: number) {
-  for (const bend of map.bends) {
-    const point = bendAt(bend, y, riverX);
-    if (point) return point;
-  }
-}
+import { temperate, type Region } from "@usaf/tactical-v2/geography/region";
+import { clamp, extentKm, mix, type Landscape } from "@usaf/tactical-v2/geography/landscape";
+import { courseWidths, watershed, type Course } from "@usaf/tactical-v2/geography/hydrology";
 
 // 各级河段保留物理宽度，像元不足一格时按覆盖比例混色。
-const widths = [.12, .23, .46, .84];
 export function paintCourses(courses: Course[], size: number, pixels: Uint8ClampedArray, region: Region) {
   const dry = !region.perennialStreams;
   const scale = size / extentKm;
   for (const { tier, points } of courses) {
-    const radius = widths[tier] * scale * .5;
+    const radius = courseWidths[tier] * scale * .5;
     for (let n = 2; n < points.length; n += 2) {
       const x = points[n - 2] * scale, y = points[n - 1] * scale;
       const dx = points[n] * scale - x, dy = points[n + 1] * scale - y;
@@ -93,7 +64,7 @@ export function drawWaterways(ctx: CanvasRenderingContext2D, field: Landscape, s
     const visibility = tier === 0 ? clamp((scale - 1.65) * .68) : tier === 1 ? clamp(scale - .43) : 1;
     const width = [.61, .75, .89, 1.13, 1.25][tier];
     const opacity = [.47, .58, .71, .77, .83][tier];
-    const fade = clamp(1.55 - scale * (widths[tier] ?? 1) / width);
+    const fade = clamp(1.55 - scale * (courseWidths[tier] ?? 1) / width);
     if (visibility * fade <= 0) continue;
     const wadi = dry && tier < 4;
     ctx.strokeStyle = wadi ? "#dbbd89" : "#4698ab";

@@ -1,6 +1,5 @@
 import { weatherPhase } from "../domain/weatherPhase";
 import { weatherAppearance } from "./weatherLayer";
-import { useEdition } from "../edition";
 import { landmarks, missionTerrain } from "../domain/terrain";
 import type { MissionSession } from "../../../tactical/src/domain/types";
 import { useI18n } from "../../../tactical/src/i18n/I18n";
@@ -19,7 +18,7 @@ interface MapElementPanelProps {
 
 export function MapElementPanel({ mission, showBelief, selection, onSelectionChange, defaultExpandedGroups = false, overlay }: MapElementPanelProps) {
   const { copy, language } = useI18n();
-  const field = missionTerrain(mission, overlay?.aircraftLabel, useEdition().satellite?.terrain);
+  const field = missionTerrain(mission, overlay?.aircraftLabel);
   const peaks = landmarks(field);
   const select = (next: MapElementSelection) => {
     onSelectionChange(isSameMapSelection(selection, next) ? null : next);

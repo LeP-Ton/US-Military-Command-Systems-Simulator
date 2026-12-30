@@ -1,8 +1,8 @@
-import { clamp, extentKm, mix, texture, type Landscape } from "./geography";
-import { temperate } from "./region";
+import { clamp, extentKm, mix, texture, type Landscape } from "@usaf/tactical-v2/geography/landscape";
+import { temperate } from "@usaf/tactical-v2/geography/region";
 import { coverAt, desertCoverAt, farmland, regionalCover } from "./ecology";
-import { mainBed, watershed } from "./hydrology";
-import { lakeDepth, oldChannel, paintCourses, sampleWater } from "./waterways";
+import { lakeDepth, mainBed, oldChannel, sampleWater, watershed } from "@usaf/tactical-v2/geography/hydrology";
+import { paintCourses } from "./waterways";
 
 export const resolution = 3840;
 
