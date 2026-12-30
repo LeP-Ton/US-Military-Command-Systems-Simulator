@@ -1,0 +1,27 @@
+docs/game-mechanics.md
+  s_4a39f47d5f0b1e::t_567c60ec87c163 35-36
+README.md
+  s_4a39f47d5f0b1e::t_745e67156f0eec 20
+.agentdocs/workflow/REQ-20261230104609-第二代公里等高线/README.md
+  s_4a39f47d5f0b1e::t_f5862e0036e256 7,15
+.agentdocs/workflow/REQ-20261230104609-第二代公里等高线/20261230140303-分层设色与等高线层次.md
+  s_4a39f47d5f0b1e::t_d6f252a8d912bf 1-21
+.agentdocs/index.md
+  s_4a39f47d5f0b1e::t_7d986404f28f9c 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "40d37e2e51fdd36a965f9f5fd9a369e49670c8e7",
+  "prompts": {},
+  "sessions": {
+    "s_4a39f47d5f0b1e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab04-066e-7ee3-939d-0ba07a8304cb",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "liaopengtaolpt_v <liaopengtaolpt_v@didiglobal.com>"
+    }
+  }
+}
