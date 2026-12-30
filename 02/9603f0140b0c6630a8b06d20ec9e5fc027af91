@@ -1,0 +1,27 @@
+.agentdocs/index.md
+  s_4a39f47d5f0b1e::t_ac5cb916a61f8e 5
+README.md
+  s_4a39f47d5f0b1e::t_628bb223d48868 31
+.agentdocs/workflow/REQ-20261230104609-第二代公里等高线/README.md
+  s_4a39f47d5f0b1e::t_422a367fc0cc00 6,13
+.agentdocs/workflow/REQ-20261230104609-第二代公里等高线/20261230131509-遮蔽与缩放定位优化.md
+  s_4a39f47d5f0b1e::t_1998bd5e4272ab 1-21
+docs/game-mechanics.md
+  s_4a39f47d5f0b1e::t_0cfa248925b033 38-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "029603f0140b0c6630a8b06d20ec9e5fc027af91",
+  "prompts": {},
+  "sessions": {
+    "s_4a39f47d5f0b1e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab04-066e-7ee3-939d-0ba07a8304cb",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "liaopengtaolpt_v <liaopengtaolpt_v@didiglobal.com>"
+    }
+  }
+}
