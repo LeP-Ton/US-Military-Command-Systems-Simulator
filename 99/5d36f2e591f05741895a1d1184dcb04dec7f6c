@@ -1,0 +1,27 @@
+.agentdocs/workflow/REQ-20261231151134-第三代地图定位与跟随/20261231151754-缩放定位与跨代验证.md
+  s_4a39f47d5f0b1e::t_cfae1a67bf33ad 1-31
+README.md
+  s_4a39f47d5f0b1e::t_1eac8dafc6dfe2 31
+docs/game-mechanics.md
+  s_4a39f47d5f0b1e::t_2b4d4e357b5b0a 41
+.agentdocs/index.md
+  s_4a39f47d5f0b1e::t_b5e5962233fea1 5
+.agentdocs/workflow/REQ-20261231151134-第三代地图定位与跟随/README.md
+  s_4a39f47d5f0b1e::t_8dfeca5926d18f 1-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "995d36f2e591f05741895a1d1184dcb04dec7f6c",
+  "prompts": {},
+  "sessions": {
+    "s_4a39f47d5f0b1e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab04-066e-7ee3-939d-0ba07a8304cb",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "liaopengtaolpt_v <liaopengtaolpt_v@didiglobal.com>"
+    }
+  }
+}
