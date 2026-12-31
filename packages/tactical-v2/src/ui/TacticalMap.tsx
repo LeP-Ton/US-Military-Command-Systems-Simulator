@@ -6,7 +6,7 @@ import { useMapCamera, type Camera } from "./mapCamera";
 import { landmarks, missionTerrain, type HeightField } from "../domain/terrain";
 import { visibleSites } from "../domain/shadow";
 import { refineContours, regionalContourMap } from "./contourSheets";
-import { contourMap, markRoute, shadowMap } from "./contours";
+import { contourMap } from "./contours";
 import { useShadowLayer } from "./shadowLayer";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { gameConfig } from "../../../tactical/src/config/gameConfig";
@@ -176,7 +176,7 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
   const regional = !layer && field.sampleStep === 1;
   const site = mapSelection?.kind === "RADAR"
     ? visibleSites(mission, showBelief).find(item => item.id === mapSelection.id) : undefined;
-  const { draw: drawShadow, route: markShadow, pending } = useShadowLayer(field, layer ? undefined : site, view);
+  const { draw: drawShadow, route: markShadow, pending } = useShadowLayer(field, site, view, layer?.shadowStyle);
   const [sheetRevision, setSheetRevision] = useState(0);
   const [detail, setDetail] = useState<HTMLCanvasElement>();
   // 单独订阅，移动航点、模拟推进和切换等高线不会重启后台绘制。
@@ -250,9 +250,6 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
 
       if (satellite) layer.drawBase(context, background, field, metrics.scale);
       else context.drawImage(background, 0, 0, gameConfig.world.width, gameConfig.world.height);
-      if (layer && site?.range) {
-        context.drawImage(shadowMap(field, site, true), 0, 0, gameConfig.world.width, gameConfig.world.height);
-      }
       drawShadow?.(context);
 
       // 圈域、航线和网格按地图比例绘制，二代文字与点状符号保持屏幕尺寸。
@@ -498,7 +495,7 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
           timestamp: reduceMotion ? undefined : timestampMs,
           lightAt: (x, y) => !!satellite && layer.lightAt(background, x / metrics.scale / gameConfig.world.width, y / metrics.scale / gameConfig.world.height),
           markRoute() {
-            if (site?.range) markRoute(context, field, site, mission.route, metrics.scale, true);
+            markShadow?.(context, mission.route, metrics.scale);
           },
         });
       } else {

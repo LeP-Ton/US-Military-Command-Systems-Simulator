@@ -39,7 +39,18 @@ export interface TacticalPicture {
   markRoute(): void;
 }
 
+// 两代共用选站采样与航段判定。三代切换底图时沿用同一套研判配色。
+export interface ShadowStyle {
+  masked: readonly [number, number, number, number];
+  uncertainFill: string;
+  stripe: string;
+  stripeSpacing: number;
+  maskedRoute: string;
+  uncertainRoute: string;
+}
+
 export interface SatelliteLayer {
+  shadowStyle: ShadowStyle;
   drawBase(ctx: CanvasRenderingContext2D, image: HTMLCanvasElement, field: HeightField, scale: number): void;
   refine(field: HeightField, seed: string, valley: boolean, ready: (image: HTMLCanvasElement) => void): () => void;
   map(field: HeightField, seed: string, valley: boolean): HTMLCanvasElement;

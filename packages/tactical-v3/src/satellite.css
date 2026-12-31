@@ -1,5 +1,21 @@
+.satellite-stage .shadow-key span:first-child::before { background: #28d3f69c; }
 .satellite-stage .shadow-key span + span::before {
-  background: repeating-linear-gradient(135deg, #afcde2 0 2px, transparent 2px 6px);
+  background: repeating-linear-gradient(135deg, #c1def4 0 1px, transparent 1px 5px);
+}
+/* 加载提示叠在图例边框上，避免窄屏工具栏换行后移动地图。 */
+.satellite-stage:has(.tactical-map[aria-busy="true"]) .shadow-key {
+  position: relative;
+  border-color: #abc9df;
+}
+.satellite-stage:has(.tactical-map[aria-busy="true"]) .shadow-key::after {
+  content: "…";
+  position: absolute;
+  right: 4px;
+  top: -7px;
+  padding: 0 3px;
+  line-height: 9px;
+  background: #071512;
+  color: #c1def4;
 }
 .satellite-stage .map-legend svg path { fill: #d8fff7; }
 .satellite-stage .map-legend i { width: 11px; height: 11px; }

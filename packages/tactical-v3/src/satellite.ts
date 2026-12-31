@@ -115,6 +115,15 @@ const refine: SatelliteLayer["refine"] = (field, seed, valley, ready) => {
 };
 
 export const satelliteLayer: SatelliteLayer = {
+  // 蓝灰斜纹区保留山脊明暗，浅青色与航线的薄荷绿、雷达的琥珀色分开。
+  shadowStyle: {
+    masked: [40, 211, 246, 58],
+    uncertainFill: "rgba(121,159,187,.045)",
+    stripe: "rgba(193,222,244,.25)",
+    stripeSpacing: 15,
+    maskedRoute: "rgba(73,224,255,.78)",
+    uncertainRoute: "rgba(186,214,237,.76)",
+  },
   map: (field, seed, valley) => latest?.field === field ? latest.image : preview(field, seed, valley, true),
   refine, drawBase, draw: drawPicture, lightAt,
 };

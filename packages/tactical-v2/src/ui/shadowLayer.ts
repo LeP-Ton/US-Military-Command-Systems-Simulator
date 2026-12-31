@@ -2,10 +2,20 @@ import { useEffect, useMemo, useState } from "react";
 import type { RouteState } from "../../../tactical/src/domain/types";
 import type { Site } from "../domain/shadow";
 import type { HeightField } from "../domain/terrain";
+import type { ShadowStyle } from "../edition";
 import type { Camera } from "./mapCamera";
 import { masked, uncertain, shadowLine, shadowSamples, shadowWindow, type ShadowGrid } from "./shadowGrid";
 
 type Samples = ReturnType<typeof shadowSamples>;
+
+const contourStyle: ShadowStyle = {
+  masked: [72, 219, 255, 61],
+  uncertainFill: "rgba(216,194,136,.03)",
+  stripe: "rgba(229,206,148,.17)",
+  stripeSpacing: 12,
+  maskedRoute: "rgba(72,219,255,.74)",
+  uncertainRoute: "rgba(235,202,129,.80)",
+};
 
 function surface(width: number, height: number) {
   const canvas = document.createElement("canvas");
@@ -14,10 +24,10 @@ function surface(width: number, height: number) {
   return canvas.getContext("2d")!;
 }
 
-function mask(grid: ShadowGrid, kind: number) {
+function mask(grid: ShadowGrid, kind: number, style: ShadowStyle) {
   const ctx = surface(grid.width, grid.height);
   const image = ctx.createImageData(grid.width, grid.height);
-  const color = kind === masked ? [72, 219, 255, 61] : [255, 255, 255, 255];
+  const color = kind === masked ? style.masked : [255, 255, 255, 255];
   for (let i = 0; i < grid.cells.length; i++) {
     if (grid.cells[i] === kind) image.data.set(color, 4 * i);
   }
@@ -26,12 +36,12 @@ function mask(grid: ShadowGrid, kind: number) {
 }
 
 // 图案按屏幕像素生成，地形掩膜按公里投影。两者只在视口变化时重新合成。
-function hatch(ratio: number) {
-  const size = Math.max(1, Math.round(12 * ratio));
+function hatch(ratio: number, style: ShadowStyle) {
+  const size = Math.max(1, Math.round(style.stripeSpacing * ratio));
   const tile = surface(size, size);
-  tile.fillStyle = "rgba(216,194,136,.03)";
+  tile.fillStyle = style.uncertainFill;
   tile.fillRect(0, 0, size, size);
-  tile.strokeStyle = "rgba(229,206,148,.17)";
+  tile.strokeStyle = style.stripe;
   tile.lineWidth = 1.1 * ratio;
   for (const x of [-size / 2, size / 2]) {
     tile.moveTo(x - size, 2 * size);
@@ -41,9 +51,9 @@ function hatch(ratio: number) {
   return tile.canvas;
 }
 
-function shadowPainter(grid: ShadowGrid, site: Site) {
-  const cyan = mask(grid, masked);
-  const gold = site.radius > 0 ? mask(grid, uncertain) : undefined;
+function shadowPainter(grid: ShadowGrid, site: Site, style: ShadowStyle) {
+  const cyan = mask(grid, masked, style);
+  const stripes = site.radius > 0 ? mask(grid, uncertain, style) : undefined;
   const buffer = surface(1, 1);
   let last = "";
   return (ctx: CanvasRenderingContext2D) => {
@@ -58,10 +68,10 @@ function shadowPainter(grid: ShadowGrid, site: Site) {
       const scale = grid.step * a;
       const draw = (image: HTMLCanvasElement) => buffer.drawImage(image, e + grid.x * scale, f + grid.y * scale,
         grid.width * scale, grid.height * scale);
-      if (gold) {
-        draw(gold);
+      if (stripes) {
+        draw(stripes);
         buffer.globalCompositeOperation = "source-in";
-        buffer.fillStyle = buffer.createPattern(hatch(ratio), "repeat")!;
+        buffer.fillStyle = buffer.createPattern(hatch(ratio, style), "repeat")!;
         buffer.fillRect(0, 0, width, height);
         buffer.globalCompositeOperation = "source-over";
       }
@@ -77,7 +87,7 @@ function shadowPainter(grid: ShadowGrid, site: Site) {
   };
 }
 
-function routePainter(samples: Samples) {
+function routePainter(samples: Samples, style: ShadowStyle) {
   let key = "";
   let paths: { masked: Path2D; uncertain: Path2D } | undefined;
   return (ctx: CanvasRenderingContext2D, route: RouteState, scale: number) => {
@@ -96,21 +106,22 @@ function routePainter(samples: Samples) {
     }
     ctx.save();
     ctx.lineWidth = 7 / scale;
-    ctx.strokeStyle = "rgba(72,219,255,.74)";
+    ctx.strokeStyle = style.maskedRoute;
     ctx.stroke(paths.masked);
-    ctx.strokeStyle = "rgba(235,202,129,.80)";
+    ctx.strokeStyle = style.uncertainRoute;
     ctx.setLineDash([4 / scale, 4 / scale]);
     ctx.stroke(paths.uncertain);
     ctx.restore();
   };
 }
 
-export function useShadowLayer(field: HeightField, site: Site | undefined, view: Camera) {
+export function useShadowLayer(field: HeightField, site: Site | undefined, view: Camera, style = contourStyle) {
   // 报告对象每帧可重建，只有可见数据变化才丢弃缓存。切换权限时即刻隔离旧图。
   const samples = useMemo(() => site?.range ? shadowSamples(field, site) : undefined,
     [field, site?.id, site?.position.x, site?.position.y, site?.range, site?.radius]);
-  const area = useMemo(() => samples && shadowWindow(view, samples.site), [samples, view]);
-  const route = useMemo(() => samples && routePainter(samples), [samples]);
+  const { x, y, zoom } = view;
+  const area = useMemo(() => samples && shadowWindow({ x, y, zoom }, samples.site), [samples, x, y, zoom]);
+  const route = useMemo(() => samples && routePainter(samples, style), [samples, style]);
   const [ready, setReady] = useState<{ samples: Samples; area: typeof area; draw: ReturnType<typeof shadowPainter> }>();
   useEffect(() => {
     if (!samples || !area) {
@@ -125,7 +136,7 @@ export function useShadowLayer(field: HeightField, site: Site | undefined, view:
       do {
         const result = rows.next();
         if (result.done) {
-          setReady({ samples, area, draw: shadowPainter(result.value, samples.site) });
+          setReady({ samples, area, draw: shadowPainter(result.value, samples.site, style) });
           return;
         }
       } while (performance.now() < end);
@@ -133,7 +144,7 @@ export function useShadowLayer(field: HeightField, site: Site | undefined, view:
     };
     chunk();
     return () => window.clearTimeout(timer);
-  }, [samples, area]);
+  }, [samples, area, style]);
   const current = ready?.samples === samples ? ready : undefined;
   return { route, draw: area && current?.draw, pending: !!area && current?.area !== area };
 }
