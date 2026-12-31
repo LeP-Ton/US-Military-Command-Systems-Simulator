@@ -1,0 +1,29 @@
+packages/tactical-v3/src/satellite.css
+  s_4a39f47d5f0b1e::t_5782544cc5447f 2-6
+packages/tactical-v2/src/ui/TacticalMapStage.test.tsx
+  s_4a39f47d5f0b1e::t_e6683a8574a153 4,25-26,29,45,54-83
+packages/tactical-v2/src/ui/contour.worker.ts
+  s_4a39f47d5f0b1e::t_31c6a9d02b3b54 2-3,5-6,8
+packages/tactical-v2/src/ui/TacticalMap.tsx
+  s_4a39f47d5f0b1e::t_2f369eb4f6afac 8-9,177-179,188-189,223-224,226,634,719
+packages/tactical-v2/src/ui/contourSheets.ts
+  s_4a39f47d5f0b1e::t_59daf7a8c41244 21-27,36,39,41-44,56-59,68,76,81-82,86
+packages/tactical-v2/src/ui/contourSheets.test.ts
+  s_4a39f47d5f0b1e::t_8a7740152c8dd7 1-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "8bc715ac4f798a90126c5b3ba2ac4c324caf71df",
+  "prompts": {},
+  "sessions": {
+    "s_4a39f47d5f0b1e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab04-066e-7ee3-939d-0ba07a8304cb",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "liaopengtaolpt_v <liaopengtaolpt_v@didiglobal.com>"
+    }
+  }
+}
