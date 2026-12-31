@@ -22,7 +22,7 @@
 - 代际沿用军种和装备目录。第二代 L2 入口位于 `apps/usaf/<装备>/tactical-command-v2/`，通过军种清单的 `generation: 2` 发布到 `v2/usaf/<装备>/`。运行命令为 `npm run dev:f117-v2` 和 `npm run dev:f35a-v2`。第一代原网址和旧链接保持不变。
 - `packages/tactical-v2/` 维护第二代地表、逐站遮蔽、传感器、模拟推进与地图。复用第一代稳定的战役、航线和界面模块。第一代不依赖后续版本。三代进度、任务引导与复盘独立，语言偏好共用。
 - 第三代入口使用同级的 `tactical-command-v3/` 和 `v3/usaf/<装备>/`，开发命令为 `npm run dev:f117-v3` 和 `npm run dev:f35a-v3`。第三代通过 `EditionContext` 注入 `packages/tactical-v3/` 的离线模拟卫星底图与战术符号绘制层。三代切换等高线仍使用同一套符号与选站交互。第三代沿用第二代天气、模拟和篇章规则。F-35A 的两款河谷入口共用 `@usaf/f35a-v2/chapter`。切换底图不切换存档。
-- 第二代与第三代 F-117 山地、F-35A 河谷按任务种子生成，传感器与画布采样相同地表。两代共用 `packages/tactical-v2/src/geography/`。其中 `region.ts` 按行动代码确定战役地域，`landforms.ts` 按地域、任务种子与篇章生成公里高程，`hydrology.ts` 提供绘图用的水系。二代的分级等高线绘制在 `ui/contourRaster.ts`，三代卫星底图、原有等高线与战术符号保留各自的绘制方式。地表版本在首飞时固定，旧版在途任务和复盘通过 `missionTerrain` 读取原地表，后台绘图也必须传递版本。地图缩放只改变视口，任务坐标和存档不随之缩放。普通视图的选站遮蔽分析只读玩家报告。下文第一代矩形地形和旧档兼容约定不适用于第二代和第三代，差异见 `docs/game-mechanics.md`。
+- 第二代与第三代 F-117 山地、F-35A 河谷按任务种子生成，传感器与画布采样相同地表。两代共用 `packages/tactical-v2/src/geography/`。其中 `region.ts` 按行动代码确定战役地域，`landforms.ts` 按地域、任务种子与篇章生成公里高程，`hydrology.ts` 提供绘图用的水系。两代的公里地表共用 `ui/contourRaster.ts` 的分级等高线。二代预绘高清图幅，三代切换后按需绘制，保留三代战术符号。地表版本在首飞时固定，旧版在途任务和复盘通过 `missionTerrain` 读取原地表，后台绘图也必须传递版本。地图缩放只改变视口，任务坐标和存档不随之缩放。普通视图的选站遮蔽分析只读玩家报告。下文第一代矩形地形和旧档兼容约定不适用于第二代和第三代，差异见 `docs/game-mechanics.md`。
 - 三代 F-35A 通过 `packages/fleet/src/management.ts` 的 `f35aMissionOutcome` 统一结算。在空架次结束后，全部目标摧毁即成功，允许零回收及全机损失。F-35B 仍单独检查回收和幸存机。
 - 第二代和第三代 F-35A 在同一任务网络中继承机队。战役的 `roster` 保存本关初始机号，成功后幸存机补充一架、上限四架，全损过关后单机开局。任务的 `frames` 记录实际出动和损失，失败、重试及同层改选不扣减战役编制。
 
