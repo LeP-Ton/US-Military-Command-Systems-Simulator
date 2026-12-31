@@ -24,7 +24,7 @@ describe("二、三代地图视口", () => {
   });
 });
 
-describe("第二代地图元素定位", () => {
+describe("二、三代地图元素定位", () => {
   it("视野外目标在当前倍率下居中，边角位置只平移到地图边界", () => {
     const view = reframe(fullMap, 6);
     const home = focusPoint(view, { x: .1, y: .9 });

@@ -191,7 +191,6 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
   // 只响应新的点选。选中后允许继续平移查看周边，模拟时钟和天气移动不夺回视口。
   const previous = useRef<{ selection: MapElementSelection | null; waypoint: number | null }>({ selection: null, waypoint: null });
   useLayoutEffect(() => {
-    if (layer) return;
     const { selection, waypoint } = previous.current;
     previous.current = { selection: mapSelection, waypoint: selectedIndex };
     if (mapSelection && !isSameMapSelection(selection, mapSelection)) {
@@ -211,7 +210,7 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
     } else if (follow) {
       locate(mapPoint(follow.position), true);
     }
-  }, [layer, mapSelection, selectedIndex, draggingIndex, mission, field, showBelief, overlay, locate, follow, view.zoom]);
+  }, [mapSelection, selectedIndex, draggingIndex, mission, field, showBelief, overlay, locate, follow, view.zoom]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -575,7 +574,7 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
 
       const pulseOpacity = reduceMotion ? 0.78 : getSelectionPulseOpacity(timestampMs);
       const selectionHighlight = mapSelection
-        ? resolveSelectionHighlight(mission, field, mapSelection, showBelief, layer ? 1 : unit, overlay)
+        ? resolveSelectionHighlight(mission, field, mapSelection, showBelief, unit, overlay)
         : undefined;
       if (selectionHighlight && !(layer && mapSelection?.kind === "RADAR")) {
         context.save();

@@ -58,18 +58,17 @@ export function FleetTerminal({ chapter, subtitle, seed, onReset, running, simul
 }
 
 function FleetWorkspace({ view }: { view: FleetTacticalView }) {
-  const { generation } = useEdition();
   const [selectedIndex, onSelect] = useState<number | null>(null);
   const [mapSelection, setMapSelection] = useState<MapElementSelection | null>(null);
-  // 二代从地图元素列表切机时，保留刚点选的机号，避免先清掉它的定位框。
+  // 从地图元素切机时保留新机号的定位框，从机队面板切机时清掉旧机号。
   useEffect(() => {
     onSelect(null);
     setMapSelection(previous => {
       if (previous?.kind === "RADAR") return previous;
-      return generation === 2 && previous?.kind === "AIRCRAFT" && previous.id === view.overlay.selectedAircraftId
+      return previous?.kind === "AIRCRAFT" && previous.id === view.overlay.selectedAircraftId
         ? previous : null;
     });
-  }, [generation, view.overlay.selectedAircraftId]);
+  }, [view.overlay.selectedAircraftId]);
   const selectElement = (selection: MapElementSelection | null) => {
     if (selection?.kind === "AIRCRAFT" && selection.id && selection.id !== view.overlay.selectedAircraftId) {
       onSelect(null);

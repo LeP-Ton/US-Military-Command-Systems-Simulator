@@ -57,7 +57,7 @@ export function TacticalMapStage({
   const [contoursActive, setContoursActive] = useState(false);
   const [followedId, setFollowedId] = useState<string>();
   const stopFollowing = useCallback(() => setFollowedId(undefined), []);
-  const trackable = !satellite && variant === "MISSION" && mission.status === "RUNNING"
+  const trackable = variant === "MISSION" && mission.status === "RUNNING"
     && (!mapSelection || mapSelection.kind === "AIRCRAFT") ? overlay?.selectedAircraftId ?? "F-117" : undefined;
   const following = !!trackable && followedId === trackable;
   useEffect(stopFollowing, [trackable, mission.seed, stopFollowing]);
