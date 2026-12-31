@@ -1,0 +1,29 @@
+packages/tactical-v2/src/ui/TacticalMapStage.tsx
+  s_4a39f47d5f0b1e::t_fa2abe7b0f4a0e 60
+packages/tactical-v2/src/ui/FleetTerminal.tsx
+  s_4a39f47d5f0b1e::t_80e97d386cca8f 63,68,71
+packages/tactical-v2/src/ui/terrain.css
+  s_4a39f47d5f0b1e::t_337fda819bce4f 25,29-31
+packages/tactical-v2/src/ui/TacticalMap.tsx
+  s_4a39f47d5f0b1e::t_9f2c993cd7584f 213,577
+packages/tactical-v2/src/ui/mapCamera.test.ts
+  s_4a39f47d5f0b1e::t_37bfe1816cf843 27
+packages/tactical-v2/src/ui/TacticalMapStage.test.tsx
+  s_4a39f47d5f0b1e::t_8490ad017a73d4 1-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "950380d7f49464ed3a8b0dc1390484bdc3884bb0",
+  "prompts": {},
+  "sessions": {
+    "s_4a39f47d5f0b1e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab04-066e-7ee3-939d-0ba07a8304cb",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "liaopengtaolpt_v <liaopengtaolpt_v@didiglobal.com>"
+    }
+  }
+}
