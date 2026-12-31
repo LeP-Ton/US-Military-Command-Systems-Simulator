@@ -1,4 +1,9 @@
 .satellite-stage .shadow-key span:first-child::before { background: #28d3f69c; }
+.satellite-stage:has(.tactical-map[data-contour-loading]) .base-layers button[aria-pressed="true"] {
+  cursor: progress;
+  box-shadow: none;
+  background: repeating-linear-gradient(115deg, #55dfc5 0 5px, transparent 5px 9px) bottom / 100% 2px no-repeat #143c35;
+}
 .satellite-stage .shadow-key span + span::before {
   background: repeating-linear-gradient(135deg, #c1def4 0 1px, transparent 1px 5px);
 }

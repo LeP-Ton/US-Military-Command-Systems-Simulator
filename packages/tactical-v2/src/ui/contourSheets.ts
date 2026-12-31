@@ -18,6 +18,13 @@ function paint(sheets: Sheets, detail: Detail, image: ImageData) {
   sheets.images[detail] = canvas;
 }
 
+// 三代可以从全图直接跳到最高档，中间档未生成时沿用已有的较低档。
+export function cachedContourMap(field: Landscape, detail: Detail) {
+  if (latest?.field !== field) return;
+  const { images } = latest;
+  return images[detail] ?? (detail === 2 ? images[1] : undefined) ?? images[0];
+}
+
 export function regionalContourMap(field: Landscape, zoom: number) {
   const sheets = sheetsFor(field);
   if (!sheets.images[0]) {
@@ -26,12 +33,15 @@ export function regionalContourMap(field: Landscape, zoom: number) {
     for (const _ of contourRows(field, 0, image.data)) { /* 首屏全图 */ }
     paint(sheets, 0, image);
   }
-  return sheets.images[Math.min(contourDetail(zoom), sheets.images.length - 1)];
+  return cachedContourMap(field, contourDetail(zoom)) ?? sheets.images[0];
 }
 
-export function refineContours(field: Landscape, seed: string, valley: boolean, refresh: () => void) {
+export function refineContours(field: Landscape, seed: string, valley: boolean, refresh: () => void, requested?: Detail) {
   const sheets = sheetsFor(field);
-  if (sheets.images[2]) return;
+  // 二代首屏同步绘制，后台依次补齐两档。三代只在切图后生成预览和当前所需档位。
+  const plan: Detail[] = requested === undefined ? [1, 2] : requested === 0 ? [0] : [0, requested];
+  const levels = plan.filter(level => !sheets.images[level]);
+  if (!levels.length) return;
   let worker: Worker | undefined;
   let frame: number | undefined;
   let disposed = false;
@@ -43,7 +53,10 @@ export function refineContours(field: Landscape, seed: string, valley: boolean, 
   function fallback() {
     worker?.terminate();
     if (disposed) return;
-    function start(detail: 1 | 2) {
+    function start(index: number): void {
+      const detail = levels[index];
+      if (detail === undefined || disposed) return;
+      if (sheets.images[detail]) return start(index + 1);
       const size = contourSizes[detail];
       const image = new ImageData(size, size);
       const rows = contourRows(field, detail, image.data);
@@ -52,7 +65,7 @@ export function refineContours(field: Landscape, seed: string, valley: boolean, 
         do {
           if (rows.next().done) {
             finish(detail, image);
-            if (detail === 1) start(2);
+            start(index + 1);
             return;
           }
         } while (performance.now() < end);
@@ -60,16 +73,17 @@ export function refineContours(field: Landscape, seed: string, valley: boolean, 
       }
       frame = requestAnimationFrame(chunk);
     }
-    start(sheets.images[1] ? 2 : 1);
+    start(0);
   }
   try {
     worker = new Worker(new URL("./contour.worker.ts", import.meta.url), { type: "module" });
     worker.onmessage = ({ data: { detail, pixels } }: MessageEvent<{ detail: Detail; pixels: Uint8ClampedArray }>) => {
-      if (detail === 2) worker?.terminate();
+      if (disposed) return;
+      if (detail === levels[levels.length - 1]) worker?.terminate();
       finish(detail, new ImageData(pixels, contourSizes[detail]));
     };
     worker.onerror = fallback;
-    worker.postMessage({ seed, valley, version: field.terrainVersion });
+    worker.postMessage({ seed, valley, version: field.terrainVersion, levels });
   } catch {
     fallback();
   }

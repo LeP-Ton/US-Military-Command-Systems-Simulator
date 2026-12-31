@@ -5,7 +5,8 @@ import { MapZoom } from "./MapZoom";
 import { useMapCamera, type Camera } from "./mapCamera";
 import { landmarks, missionTerrain, type HeightField } from "../domain/terrain";
 import { visibleSites } from "../domain/shadow";
-import { refineContours, regionalContourMap } from "./contourSheets";
+import { contourDetail, contourSizes } from "./contourRaster";
+import { cachedContourMap, refineContours, regionalContourMap } from "./contourSheets";
 import { contourMap } from "./contours";
 import { useShadowLayer } from "./shadowLayer";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
@@ -173,7 +174,9 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
   const { view, locate } = camera;
   const field = missionTerrain(mission, overlay?.aircraftLabel);
   const valley = overlay?.aircraftLabel === "F-35A";
-  const regional = !layer && field.sampleStep === 1;
+  const regional = field.sampleStep === 1 && (!layer || !!contoursActive);
+  const requested = layer && regional ? contourDetail(view.zoom) : undefined;
+  const sheet = requested === undefined ? undefined : cachedContourMap(field, requested);
   const site = mapSelection?.kind === "RADAR"
     ? visibleSites(mission, showBelief).find(item => item.id === mapSelection.id) : undefined;
   const { draw: drawShadow, route: markShadow, pending } = useShadowLayer(field, site, view, layer?.shadowStyle);
@@ -182,8 +185,8 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
   // 单独订阅，移动航点、模拟推进和切换等高线不会重启后台绘制。
   useEffect(() => layer?.refine(field, mission.seed, valley, setDetail), [layer, field, mission.seed, valley]);
   useEffect(() => {
-    if (regional) return refineContours(field, mission.seed, valley, () => setSheetRevision(n => n + 1));
-  }, [regional, field, mission.seed, valley]);
+    if (regional) return refineContours(field, mission.seed, valley, () => setSheetRevision(n => n + 1), requested);
+  }, [regional, field, mission.seed, valley, requested]);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const editable = mission.status === "PLANNING" || mission.status === "RUNNING";
   const editMode = mission.status === "RUNNING" ? "RUNNING" : "PLANNING";
@@ -217,9 +220,10 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
     if (!canvas) return;
     const context = canvas.getContext("2d");
     if (!context) return;
-    const satellite = layer && !contoursActive;
+    // 第一次异步生成等高线时保持卫星画面及其配色，底图就绪后一起切换。
+    const satellite = layer && (!contoursActive || (regional && !sheet));
     const background = satellite ? detail ?? layer.map(field, mission.seed, valley)
-      : regional ? regionalContourMap(field, view.zoom) : contourMap(field);
+      : sheet ?? (regional ? regionalContourMap(field, view.zoom) : contourMap(field));
     const aircraftImage = overlay || layer ? undefined : new Image();
     if (aircraftImage) aircraftImage.src = f117TopSilhouette;
     let animationFrameId: number | undefined;
@@ -627,7 +631,7 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
       aircraftImage?.removeEventListener("load", handleImageLoad);
       observer.disconnect();
     };
-  }, [layer, view, detail, regional, sheetRevision, field, valley, contoursActive, copy, mission, selectedIndex, showBelief, mapSelection, overlay, drawShadow, markShadow]);
+  }, [layer, view, detail, regional, sheet, sheetRevision, field, valley, contoursActive, copy, mission, selectedIndex, showBelief, mapSelection, overlay, drawShadow, markShadow]);
 
   const findWaypointIndex = (position: Vector2): number => {
     const canvas = canvasRef.current;
@@ -712,6 +716,7 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
       className="tactical-map"
       aria-label={copy.canvas.mapLabel}
       aria-busy={pending || undefined}
+      data-contour-loading={requested !== undefined && sheet?.width !== contourSizes[requested] || undefined}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={endGesture}
