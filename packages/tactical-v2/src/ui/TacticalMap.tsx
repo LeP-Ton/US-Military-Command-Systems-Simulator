@@ -29,6 +29,7 @@ import {
 
 interface TacticalMapProps {
   layer?: SatelliteLayer;
+  drawPreview?: (ctx: CanvasRenderingContext2D, scale: number) => void;
   follow?: { position: Vector2; stop: () => void };
   contoursActive?: boolean;
   onMapSelectionChange?: (selection: MapElementSelection | null) => void;
@@ -166,7 +167,7 @@ function mapPoint(point: Vector2) {
   return { x: point.x / gameConfig.world.width, y: point.y / gameConfig.world.height };
 }
 
-export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChange, mission, showBelief, selectedIndex, onSelect, dispatch, mapSelection, readOnly = false, overlay }: TacticalMapProps) {
+export function TacticalMap({ layer, drawPreview, follow, contoursActive, onMapSelectionChange, mission, showBelief, selectedIndex, onSelect, dispatch, mapSelection, readOnly = false, overlay }: TacticalMapProps) {
   const { copy } = useI18n();
   const radarHits = useRef<RadarHit[]>([]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -499,6 +500,7 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
           lightAt: (x, y) => !!satellite && layer.lightAt(background, x / metrics.scale / gameConfig.world.width, y / metrics.scale / gameConfig.world.height),
           markRoute() {
             markShadow?.(context, mission.route, metrics.scale);
+            drawPreview?.(context, metrics.scale);
           },
         });
       } else {
@@ -631,7 +633,7 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
       aircraftImage?.removeEventListener("load", handleImageLoad);
       observer.disconnect();
     };
-  }, [layer, view, detail, regional, sheet, sheetRevision, field, valley, contoursActive, copy, mission, selectedIndex, showBelief, mapSelection, overlay, drawShadow, markShadow]);
+  }, [layer, view, detail, regional, sheet, sheetRevision, field, valley, contoursActive, copy, mission, selectedIndex, showBelief, mapSelection, overlay, drawShadow, markShadow, drawPreview]);
 
   const findWaypointIndex = (position: Vector2): number => {
     const canvas = canvasRef.current;

@@ -21,7 +21,12 @@ export interface FlightTelemetry {
   elapsedMs?: number;
 }
 
-interface MissionWorkspaceProps {
+export interface MissionWorkspaceProps {
+  advisory?: {
+    panel: ReactNode;
+    shortcut?: ReactNode;
+    draw?: (ctx: CanvasRenderingContext2D, scale: number) => void;
+  };
   mission: MissionSession;
   missionType?: MissionNodeType;
   selectedIndex: number | null;
@@ -61,6 +66,8 @@ export function MissionWorkspace(props: MissionWorkspaceProps) {
       onOpenDebrief={props.onOpenDebrief} chapterControls={props.chapterControls} readOnly={props.readOnly} />}
     mapStage={<TacticalMapStage
       variant="MISSION"
+      drawPreview={props.advisory?.draw}
+      compactNotice={props.advisory?.shortcut}
       mission={mission}
       showBelief={showBelief}
       selectedIndex={selectedIndex}
@@ -80,6 +87,7 @@ export function MissionWorkspace(props: MissionWorkspaceProps) {
           : <p className="threat-message">{copy.mission.radiationThreat} {mission.engagement.trackProgress.toFixed(0)}%</p>}
         <div className="threat-stage">{copy.enums.threatStage[mission.engagement.stage]}</div>
       </section>
+      {props.advisory?.panel}
       <section className={`panel-section fuel-section ${mission.aircraft.fuelRemaining / mission.aircraft.fuelCapacity <= 0.2 ? "fuel-critical" : ""}`}>
         <div className="section-heading"><span>{copy.mission.fuelRange}</span><span>{(mission.aircraft.fuelRemaining / mission.aircraft.fuelCapacity * 100).toFixed(0)}%</span></div>
         <div className="fuel-meter"><i style={{ width: `${mission.aircraft.fuelRemaining / mission.aircraft.fuelCapacity * 100}%` }} /></div>

@@ -13,6 +13,8 @@ export type TacticalMapVariant = "MISSION" | "INTELLIGENCE" | "DEBRIEF";
 
 interface TacticalMapStageProps {
   variant: TacticalMapVariant;
+  compactNotice?: ReactNode;
+  drawPreview?: (ctx: CanvasRenderingContext2D, scale: number) => void;
   mission: MissionSession;
   showBelief: boolean;
   selectedIndex: number | null;
@@ -40,6 +42,8 @@ function showCompactMap(stage: HTMLElement | null) {
 
 export function TacticalMapStage({
   variant,
+  drawPreview,
+  compactNotice,
   mission,
   showBelief,
   selectedIndex,
@@ -73,6 +77,7 @@ export function TacticalMapStage({
 
   return <section ref={showCompactMap} className={`map-stage zoomable-stage ${satellite ? "satellite-stage" : "contour-stage"}`} data-tutorial="tactical-map">
     <div className="map-label"><span>{copy.stage.title[variant]}</span><span>{resolvedStatus}</span></div>
+    {compactNotice}
     {toolbar}
     <div className="shadow-picker">
       {satellite && <div className="base-layers" role="group" aria-label={zh ? "底图" : "Base map"}>
@@ -99,6 +104,7 @@ export function TacticalMapStage({
     <TacticalMap
       key={mission.seed}
       layer={satellite}
+      drawPreview={drawPreview}
       follow={following ? { position: mission.aircraft.position, stop: stopFollowing } : undefined}
       contoursActive={contoursActive}
       onMapSelectionChange={onMapSelectionChange}

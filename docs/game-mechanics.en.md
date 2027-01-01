@@ -4,6 +4,22 @@
 
 This is the sole documentation source for exact rules, values, thresholds, and state transitions in the current version. See [README.en.md](../apps/usaf/f117/tactical-command/README.en.md) for design goals, system philosophy, architecture boundaries, and extension principles. Implemented changes and code diffs are recorded under `.agentdocs/workflow/`.
 
+## Third-generation F-117 AI advisor
+
+The optional advisor below Threat Warning is on by default. It checks the route from the insertion point before launch and from the current aircraft position in flight. It looks for a target crossing followed by extraction and checks remaining range. The projection uses straight segments up to the first valid exit. The waypoint arrival radius can affect close passes. Select a leg to locate its endpoint. On narrow screens the AI shortcut opens the panel.
+
+**Legs** use player radar reports, estimated terrain cover and current weather. Each leg is sampled at the midpoints of intervals up to 16 u long. Each reported radar in range contributes one minus the squared fraction of its range, halved under reliable cover. A length-weighted mean of at least 0.35 is high. Other positive values are moderate. No sampled coverage is low. Missing range information gives an unknown rating when no usable reports exist. Weather delays are marked separately. This estimate cannot predict detection or guarantee safety. The summary prioritizes the first high-risk leg.
+
+**Detours** can appear before a threat warning. The first eligible detour with a clear improvement appears. Apply is available only immediately after insertion before launch or after the locked waypoint in flight. More distant detours appear as an outlook and are reassessed when their leg is next. The advisor reviews weather every five game seconds and reacts to route edits, waypoint and threat changes, and target destruction. A recent alert marker lasts up to six seconds. A supported detour may remain after the alert clears. Missing objectives, missing extraction and range shortfalls take priority.
+
+The dashed blue line and diamond preview the proposed waypoint. **Apply** adds it without removing existing points and requires at least 10 u of remaining range beyond the full route. **Later** hides the current action until review or a route change. **Reject** remembers the two endpoint IDs and positions plus the proposed position across waypoint renumbering. **Reset rejections** clears this list. A projected extraction leg may add at most 5% to estimated time up to first entry, including current weather delays.
+
+An applied detour shows as pending or in progress. Both resulting legs are protected from repeated insertions. Other legs remain under review. Editing the affected waypoints triggers reassessment. Reloading clears deferrals and rejections but preserves saved detour markers.
+
+In flight, the next proposed point must stay stable for one game second. Invalid proposals disappear immediately and a review notice may last two seconds. The time estimate includes the active waypoint arrival radius and intervening legs at current speed, rounded up to seconds. Apply is hidden if the estimate is unavailable, at most two seconds, or at least the incoming missile countdown.
+
+**Log** retains the latest 48 changes in the current mission workspace. Failure review shows the outcome reason, leg, target status and a retry tip. Leaving or reloading clears this temporary history. Applied waypoints are saved with the route. The on/off preference is stored separately.
+
 ## 1. Objective
 
 The core game is planning and dynamically revising an F-117 route under incomplete air-defense intelligence. It is not a reward-build system that upgrades the aircraft.

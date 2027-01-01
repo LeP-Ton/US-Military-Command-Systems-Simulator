@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useGameController } from "../game/useGameController";
+import { useEffect, useState, type ComponentType } from "react";
+import { useGameController, type FlightCommand } from "../game/useGameController";
 import { CampaignMap } from "../../../tactical/src/ui/CampaignMap";
 import { useGameAudio } from "../../../tactical/src/audio/useGameAudio";
 import f117SideSilhouette from "../../../tactical/src/assets/f117-side-silhouette.png";
@@ -8,7 +8,7 @@ import type { MissionDebrief } from "../../../tactical/src/domain/types";
 import type { MapElementSelection } from "../../../tactical/src/ui/mapSelection";
 import { DebriefWorkspace } from "./workspaces/DebriefWorkspace";
 import { IntelligenceWorkspace } from "./workspaces/IntelligenceWorkspace";
-import { MissionWorkspace } from "./workspaces/MissionWorkspace";
+import { MissionWorkspace, type MissionWorkspaceProps } from "./workspaces/MissionWorkspace";
 import { TerminalTopbar } from "../../../tactical/src/ui/TerminalTopbar";
 import { MissionTutorial, useMissionTutorial, type TutorialContext } from "../../../tactical/src/ui/MissionTutorial";
 import { useI18n } from "../../../tactical/src/i18n/I18n";
@@ -27,7 +27,9 @@ function loadCampaignView(workspaceViewStorageKey: string, missionStatus: string
   return missionStatus === "PLANNING";
 }
 
-export function App() {
+export type FlightWorkspaceProps = MissionWorkspaceProps & { dispatch: (action: FlightCommand) => void };
+
+export function App({ Workspace = MissionWorkspace }: { Workspace?: ComponentType<FlightWorkspaceProps> }) {
   const { copy, language } = useI18n();
   const { generation } = useEdition();
   const workspaceViewStorageKey = runPrefix(generation) + ":view:v1";
@@ -103,7 +105,7 @@ export function App() {
         ? <IntelligenceWorkspace mission={intelligencePreview} showBelief={hasTotalIntel(intelAccessTier)} mapSelection={mapSelection} onMapSelectionChange={setMapSelection} onClose={() => { setIntelligencePreview(undefined); setCampaignView(true); }} />
         : campaignView
           ? <CampaignMap state={state} dispatch={dispatch} onLaunch={() => setCampaignView(false)} onPreview={(preview) => { setMapSelection(null); setIntelligencePreview({ ...preview, terrain: [] }); setCampaignView(false); }} onDebrief={(debrief) => { setActiveDebrief(debrief); setCampaignView(false); }} />
-          : <MissionWorkspace
+          : <Workspace
             mission={mission}
             missionType={currentNode?.type}
             selectedIndex={selectedIndex}

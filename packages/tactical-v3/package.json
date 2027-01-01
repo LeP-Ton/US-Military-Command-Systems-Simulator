@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/satellite.ts",
+    "./advisor": "./src/advisor/AssistedWorkspace.tsx",
     "./styles.css": "./src/satellite.css"
   },
   "dependencies": {

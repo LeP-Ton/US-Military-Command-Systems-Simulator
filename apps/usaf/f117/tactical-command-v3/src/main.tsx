@@ -1,4 +1,5 @@
 import { EditionContext } from "@usaf/tactical-v2/edition";
+import { AssistedWorkspace } from "@usaf/tactical-v3/advisor";
 import { satelliteLayer } from "@usaf/tactical-v3";
 import React from "react";
 import ReactDOM from "react-dom/client";
@@ -12,7 +13,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <I18nProvider chapterTitle={["F-117 战术指挥系统 3", "F-117 Tactical Command System III"]}>
       <ViewportScaler responsive>
         <EditionContext.Provider value={{ generation: 3, satellite: satelliteLayer }}>
-          <F117App />
+          <F117App Workspace={AssistedWorkspace} />
         </EditionContext.Provider>
       </ViewportScaler>
     </I18nProvider>
