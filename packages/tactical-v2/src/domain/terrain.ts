@@ -1,5 +1,5 @@
 import type { AircraftModel } from "../../../tactical/src/config/aircraftProfiles";
-import type { Vector2 } from "../../../tactical/src/domain/types";
+import type { MissionSession, Vector2 } from "../../../tactical/src/domain/types";
 import { landscape } from "../geography/landscape";
 import { legacyStep, terrainFor, type HeightField, type TerrainVersion } from "../geography/classic";
 import { smooth } from "../geography/terrainMath";
@@ -7,10 +7,11 @@ import { smooth } from "../geography/terrainMath";
 export { terrainFor, type HeightField, type TerrainVersion };
 
 // 两代首飞时固定地表。已推进的无版本存档和复盘继续使用原四公里地表。
-export function missionTerrain(mission: { seed: string; elapsedMs: number; terrainVersion?: TerrainVersion }, model: AircraftModel = "F-117") {
+type TerrainMission = Pick<MissionSession, "seed" | "elapsedMs" | "coastLayout" | "coastVersion"> & { terrainVersion?: TerrainVersion };
+export function missionTerrain(mission: TerrainMission, model: AircraftModel = "F-117") {
   const version = mission.terrainVersion;
-  if (version === "km-1" || version === "km-2") return landscape(mission.seed, model, version);
-  return mission.elapsedMs === 0 ? landscape(mission.seed, model) : terrainFor(mission.seed, model);
+  if (version === "km-1" || version === "km-2") return landscape(mission.seed, model, version, mission.coastLayout, mission.coastVersion ?? 1);
+  return mission.elapsedMs === 0 ? landscape(mission.seed, model, undefined, mission.coastLayout, mission.coastVersion ?? 1) : terrainFor(mission.seed, model);
 }
 
 export function markTerrain<T extends object>(mission: T) {

@@ -37,7 +37,7 @@ function splitLeg(from: Vector2, to: Vector2, points: Vector2[]) {
   return [from, ...middle.sort((a, b) => along(a) - along(b)), to];
 }
 
-export function routeSegments({ route, status, extractionArea }: RouteView): RouteSegment[] {
+export function routeSegments({ route, status, extractionArea }: RouteView, returningFrom?: Vector2): RouteSegment[] {
   const { waypoints, activeWaypointIndex } = route;
   const points = waypoints.map((point) => point.position);
   const segments = new Map<string, RouteSegment>();
@@ -47,7 +47,9 @@ export function routeSegments({ route, status, extractionArea }: RouteView): Rou
     const state = status !== "PLANNING" && i < activeWaypointIndex ? "completed"
       : status === "RUNNING" && i === activeWaypointIndex ? "active" : "planned";
     const recovery = waypoints[i].kind === "RECOVERY" || (i === points.length - 1 && exit);
-    const path = splitLeg(points[i - 1], points[i], points);
+    // 舰位持续移动，当前返舰段从飞机位置连向甲板，不能继续投影到先前的固定航段。
+    const start = returningFrom && recovery && state === "active" ? returningFrom : points[i - 1];
+    const path = splitLeg(start, points[i], points);
     for (let j = 1; j < path.length; j++) {
       const from = path[j - 1];
       const to = path[j];
@@ -136,11 +138,11 @@ function color(leg: Leg) {
 }
 
 export function drawRoute(context: CanvasRenderingContext2D, mission: MissionSession, scale: number,
-  obstacles: RouteObstacle[], timestampMs?: number) {
+  obstacles: RouteObstacle[], timestampMs?: number, carrier = false) {
   if (scale <= 0) return;
   context.save();
   context.scale(1 / scale, 1 / scale);
-  const segments = routeSegments(mission);
+  const segments = routeSegments(mission, carrier ? mission.aircraft.position : undefined);
   const aircraft = mission.aircraft.position;
   const arrows: (RouteArrow & { fill: string })[] = [];
   for (const { primary, opposite } of segments) {

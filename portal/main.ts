@@ -25,7 +25,7 @@ const profiles: Record<string, {
 }> = {
   f117: { model: "F-117", alias: ["夜鹰", "Nighthawk"], aircraft: 1, stages: 4 },
   f35a: { model: "F-35A", alias: ["闪电 II", "Lightning II"], aircraft: 4, stages: 4 },
-  f35b: { model: "F-35B", alias: ["闪电 II", "Lightning II"], aircraft: 4, stages: 5 },
+  f35b: { model: "F-35B", alias: ["闪电 II", "Lightning II"], aircraft: 4, stages: 4 },
 };
 
 function byGeneration(generation: number) {

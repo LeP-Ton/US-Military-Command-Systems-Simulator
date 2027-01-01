@@ -10,6 +10,9 @@ import { createEngagementState } from "./engagementSystem";
 import { advanceWeather } from "./weatherSystem";
 import type { GameEvent, GameEventType, MissionSession, RunState } from "./types";
 
+// 地表与选址必须使用同一场次的种子。
+export const battlefieldSeed = (seed: string) => `${seed}-M01`;
+
 export function createMission(seed: string): MissionSession {
   const generated = generateMissionContent(seed);
   const target = {
@@ -21,7 +24,7 @@ export function createMission(seed: string): MissionSession {
   const { radars } = generated;
   return {
     id: `mission-${seed}`,
-    seed: `${seed}-M01`,
+    seed: battlefieldSeed(seed),
     status: "PLANNING",
     elapsedMs: 0,
     aircraft: createAircraft("F-117", insertionPoint),

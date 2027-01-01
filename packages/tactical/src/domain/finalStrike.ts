@@ -7,6 +7,7 @@ export interface FinalStrikeContext {
   completedNodeTypes: MissionNodeType[];
   targets?: readonly MissionTarget[];
   bases?: readonly Vector2[];
+  acceptsRadar?: (point: Vector2) => boolean;
 }
 
 /** 根据整个 Campaign 的既成结果组装最终防空体系。 */
@@ -26,7 +27,7 @@ export function applyFinalStrikeDefense(
     scanAccumulatorSeconds: 0, scanCount: 0, operator: createRadarOperatorState(),
   };
   const radars = deployTargetRadars(mission.seed, [...mission.radars, guard],
-    context.targets ?? [mission.target], context.bases);
+    context.targets ?? [mission.target], context.bases, undefined, context.acceptsRadar);
   notes.push("目标区后备火控雷达上线");
 
   if (completed.has("COMMAND_STRIKE")) notes.push("指挥打击战果削弱最终指挥链");

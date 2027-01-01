@@ -37,8 +37,8 @@ function preview(field: HeightField, seed: string, valley: boolean, tactical: bo
   return image;
 }
 
-export function satelliteMap(seed: string, valley: boolean) {
-  return preview(landscape(seed, valley ? "F-35A" : "F-117"), seed, valley, false);
+export function satelliteMap(seed: string, valley: boolean, coast = false) {
+  return preview(landscape(seed, coast ? "F-35B" : valley ? "F-35A" : "F-117"), seed, valley, false);
 }
 
 // 全图缩小时按 3×3 像元取平均，防止亚像素农田闪烁。高倍率始终读取原图。
@@ -103,7 +103,7 @@ const refine: SatelliteLayer["refine"] = (field, seed, valley, ready) => {
       finish(new ImageData(event.data, resolution, resolution));
     };
     worker.onerror = fallback;
-    worker.postMessage({ seed, valley, legacy: !field.sampleStep, version: field.terrainVersion });
+    worker.postMessage({ seed, ...(field.coast ? { coast: true, layout: field.coast.layout, coastVersion: field.coast.version } : field.shore && { coast: true }), valley, legacy: !field.sampleStep, version: field.terrainVersion });
   } catch {
     fallback();
   }

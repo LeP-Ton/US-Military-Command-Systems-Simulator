@@ -1,3 +1,4 @@
+import { deckIds } from "@usaf/fleet";
 import type { Caption } from "@usaf/sim-core";
 import { campaignMissionSeed, insertionPoint, stageTypes, type Stages } from "@usaf/tactical";
 
@@ -9,7 +10,8 @@ export const targetPlacement = {
   minimumBaseDistance: 600,
 } as const;
 export const frameIds = ["A-01", "A-02", "A-03", "A-04"] as const;
-export type FrameId = typeof frameIds[number];
+export { deckIds };
+export type FrameId = typeof frameIds[number] | typeof deckIds[number];
 
 interface Objective {
   id: string;

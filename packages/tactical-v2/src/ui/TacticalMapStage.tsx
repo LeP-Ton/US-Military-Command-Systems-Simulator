@@ -1,3 +1,4 @@
+import { CarrierLegend } from "../../../tactical/src/ui/CarrierLegend";
 import { visibleSites } from "../domain/shadow";
 import { useEdition } from "../edition";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
@@ -115,7 +116,7 @@ export function TacticalMapStage({
       <span>{overlay ? <F35Legend /> : <i className="legend-aircraft" />}{aircraftLabel}</span>
       {variant === "MISSION" && <span><i className="legend-waypoint" />{copy.stage.waypoint}</span>}
       {satellite && <span><i className="legend-target" />{copy.canvas.target}</span>}
-      <span><i className="legend-extraction" />{overlay?.baseLabel ?? copy.stage.extraction}</span>
+      <span>{overlay?.carrierHeading !== undefined ? <CarrierLegend /> : <i className="legend-extraction" />}{overlay?.baseLabel ?? copy.stage.extraction}</span>
       <span><i className="legend-radar" />{radarLabel}</span>
     </div>
   </section>;

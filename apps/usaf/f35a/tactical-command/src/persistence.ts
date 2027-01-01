@@ -3,7 +3,7 @@ import {
   radarReportsForTier, restoreAircraft, restoreProgress, restoreSortie, sectorPoint, supportsSaveVersion, syncMissionEvents,
   type MissionSession, type RouteState, type Stages, type Vector2,
 } from "@usaf/tactical";
-import { draftFromRoute, freshCampaign, missionFor, missions, model, networkFor, stages,
+import { deckIds, draftFromRoute, freshCampaign, missionFor, missions, model, networkFor, stages,
   type Frame, type MissionId, type Operation, type State } from "./game";
 
 // 历史任务使用固定部署。只在缺少本次部署快照时使用，不能把飞行中的玩家迁到新地图。
@@ -84,12 +84,24 @@ function restoreFrame(frame: SavedFrame, origin: Vector2, field: MissionSession)
   return { id, phase, parked, flight, sorties, lastRoute, plannedRoute };
 }
 
-export function restoreCampaign(value: unknown, version: number): State | undefined {
+export function restoreCampaign(value: unknown, version: number, carrier = false): State | undefined {
   if (!value || typeof value !== "object" || !supportsSaveVersion(version)) return;
   const saved = value as State & { quality?: number };
   const valid = (id: string) => missions.some((mission) => mission.id === id);
   if (!Array.isArray(saved.completed) || !saved.completed.every(valid) || typeof saved.seed !== "string" ||
     (saved.operation && (!valid(saved.operation.mission) || !Array.isArray(saved.operation.frames)))) return;
+  if (Boolean(saved.carrier) !== carrier) return;
+  // 舰载存档从独立键开始，不走 F-35A 历史坐标与双弹兼容逻辑。
+  if (carrier) {
+    if (!saved.debriefs || !Array.isArray(saved.failed) || saved.effectVersion !== 2) return;
+    const op = saved.operation;
+    if (op) {
+      if (op.frames.length !== deckIds.length || op.frames.some((frame, i) => frame?.id !== deckIds[i])
+        || !op.battlefield?.seed || !op.positions?.length) return;
+      syncMissionEvents(op.battlefield);
+    }
+    return { ...saved, fullView: !!op && hasTotalIntel(op.intelTier) && saved.fullView };
+  }
   const hasHistory = saved.completed.length || saved.failed?.length || saved.operation || saved.result;
   const legacy = saved.effectVersion !== 2 && hasHistory;
   const layers = legacy ? (saved.effectVersion ? fiveStages : previousStages) : stages;

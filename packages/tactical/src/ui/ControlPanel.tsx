@@ -8,6 +8,13 @@ import { CollapsibleSection } from "./CollapsibleSection";
 import { WeatherForecastPanel } from "./WeatherForecastPanel";
 import { useI18n } from "../i18n/I18n";
 
+export function CarrierStatus({ position }: { position: Vector2 }) {
+  const { copy, language } = useI18n();
+  const { x, y } = simulationToMapPosition(position);
+  return <p className="hint">{copy.fleet.base} · {Math.round(x)}, {Math.round(y)}
+    {" · "}{language === "zh" ? "自动返舰" : "Auto return"}</p>;
+}
+
 export function MissionControlHeader({ missionType, status }: { missionType?: MissionNodeType; status: MissionStatus }) {
   const { copy } = useI18n();
   return <>

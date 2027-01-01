@@ -77,6 +77,7 @@ function flood(field: Landscape) {
   for (let row = 0; row < side; row++) {
     const y = row * spacing;
     const river = field.water?.channel(y);
+    const coast = field.shore?.(y) ?? -1;
     const a = river ? field.water!.channel(y - spacing / 2).x : -1;
     const b = river ? field.water!.channel(y + spacing / 2).x : -1;
     for (let col = 0; col < side; col++) {
@@ -85,7 +86,7 @@ function flood(field: Landscape) {
       if (river && x >= Math.min(a, b, river.x) - spacing / 2 && x <= Math.max(a, b, river.x) + spacing / 2) {
         next[i] = channel;
         level[i] = mainBed(y);
-      } else if (!col || !row || row === side - 1 || col === side - 1) {
+      } else if (x <= coast || (field.coast && field.coast.distance(x, y) <= 0) || !col || !row || row === side - 1 || col === side - 1) {
         next[i] = boundary;
         level[i] = floor[i];
       } else continue;

@@ -1,3 +1,4 @@
+import { CarrierLegend } from "./CarrierLegend";
 import type { ReactNode } from "react";
 import type { MissionSession } from "../domain/types";
 import type { GameAction } from "../game/gameReducer";
@@ -59,7 +60,7 @@ export function TacticalMapStage({
     <div className="map-legend">
       <span>{overlay ? <F35Legend /> : <i className="legend-aircraft" />}{aircraftLabel}</span>
       {variant === "MISSION" && <span><i className="legend-waypoint" />{copy.stage.waypoint}</span>}
-      <span><i className="legend-extraction" />{overlay?.baseLabel ?? copy.stage.extraction}</span>
+      <span>{overlay?.carrierHeading !== undefined ? <CarrierLegend /> : <i className="legend-extraction" />}{overlay?.baseLabel ?? copy.stage.extraction}</span>
       <span><i className="legend-radar" />{radarLabel}</span>
     </div>
   </section>;

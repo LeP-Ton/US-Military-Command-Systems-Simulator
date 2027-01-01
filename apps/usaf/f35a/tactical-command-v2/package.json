@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "exports": { "./chapter": "./src/Chapter.tsx" },
+  "exports": { "./chapter": "./src/Chapter.tsx", "./game": "./src/game.ts", "./persistence": "./src/persistence.ts" },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

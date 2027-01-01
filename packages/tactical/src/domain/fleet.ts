@@ -85,6 +85,10 @@ export function updateRecovery(sortie: Sortie, position: Vector2, recall = false
   };
 }
 
+export function reachedRecovery(route: RouteState) {
+  return route.waypoints.at(-1)?.kind === "RECOVERY" && route.activeWaypointIndex === route.waypoints.length;
+}
+
 /** 飞机按自己的航线飞行和承受告警，天气、雷达扫描及敌方态势整拍只更新一次。 */
 export function stepFleet(field: MissionSession, inputs: readonly SortieInput[], dt: number, model: AircraftModel) {
   const motions = inputs.map((input) => {
@@ -115,8 +119,7 @@ export function stepFleet(field: MissionSession, inputs: readonly SortieInput[],
     const { id, sortie, hit, target } = motion;
     const evidence = battlefield.contacts.filter(({ aircraftId }) => aircraftId === id);
     const engagement = advanceEngagement(sortie.engagement, evidence, dt, field.commanderCoordinationModifier);
-    const atRecovery = Boolean(sortie.route.waypoints.at(-1)?.kind === "RECOVERY" &&
-      sortie.route.activeWaypointIndex === sortie.route.waypoints.length);
+    const atRecovery = reachedRecovery(sortie.route);
     const exhausted = sortie.aircraft.fuelRemaining <= 0 && !atRecovery;
     if (hit) event("ATTACK", id, { targetId: target?.id });
     if (engagement.state.stage !== sortie.engagement.stage) event("THREAT_STAGE_CHANGED", id, { to: engagement.state.stage });

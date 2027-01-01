@@ -5,7 +5,7 @@ import type {
 } from "@usaf/tactical";
 
 export type SortiePhase = "ready" | "outbound" | "returning" | "lost";
-export type FlightPhase = SortiePhase | "waiting" | "servicing";
+export type FlightPhase = SortiePhase;
 
 export interface FleetFrame<Flight = unknown, Id extends string = string> {
   id: Id;
@@ -16,11 +16,6 @@ export interface FleetFrame<Flight = unknown, Id extends string = string> {
   sorties: number;
 }
 
-export interface ServiceFrame<Flight = unknown> extends FleetFrame<Flight> {
-  remaining: number;
-  queuedAt: number;
-}
-
 export function readyFrame<Id extends string>(id: Id) {
   return { id, phase: "ready" as const, sorties: 0 };
 }
@@ -29,25 +24,11 @@ export function depart<F extends FleetFrame>(frame: F, flight: NonNullable<F["fl
   return { ...frame, phase: transfer ? "returning" : "outbound", parked: undefined, flight, sorties: frame.sorties + 1 };
 }
 
-// 召回只改写尚在出动的航班，已返航的飞机保留当前航线。
-export function recallFleet<F extends FleetFrame>(
-  frames: readonly F[], redirect: (frame: F, flight: NonNullable<F["flight"]>) => F,
-): F[] {
-  return frames.map((frame) => frame.phase === "outbound" && frame.flight
-    ? redirect({ ...frame, phase: "returning" }, frame.flight)
-    : frame);
-}
-
-// 两代 F-35A 共用。等待在空架次结束以收齐损失和复盘，命中与全损同拍时优先判定目标。
+// F-35A 和舰载 F-35B 共用。等待在空架次结束以收齐损失和复盘，命中与全损同拍时优先判定目标。
 export function f35aMissionOutcome(frames: readonly FleetFrame[], allCleared: boolean) {
   if (frames.some(frame => frame.flight)) return undefined;
   if (allCleared) return "SUCCESS";
   return frames.every(frame => frame.phase === "lost") ? "FAILED" : undefined;
-}
-
-// F-35B 的基地战役仍要求有回收记录且保有飞机。
-export function fleetMissionSucceeded(frames: readonly FleetFrame[], allCleared: boolean, recoveries: number) {
-  return allCleared && recoveries > 0 && frames.some((frame) => frame.phase !== "lost");
 }
 
 export function fleetNetwork<Id extends string>(
@@ -120,18 +101,4 @@ export function advanceFleet<F extends FleetFrame>(step: FleetStep<F>) {
     return landed;
   });
   return { frames: updated, field: battle.field, integrity, landings, log };
-}
-
-// 调用方提供本站可用物资和整备位，队列只按入队时间分配。未提供库存时视为不限量。
-export function scheduleService<F extends ServiceFrame>(
-  frames: readonly F[], bays: number, duration: number, atSite: (frame: F) => boolean = () => true, stock = Infinity,
-) {
-  const local = frames.filter(atSite);
-  const free = bays - local.filter((frame) => frame.phase === "servicing").length;
-  const waiting = local.filter((frame) => frame.phase === "waiting").sort((a, b) => a.queuedAt - b.queuedAt);
-  const admitted = new Set(waiting.slice(0, Math.max(0, Math.min(free, stock))));
-  return {
-    count: admitted.size,
-    frames: frames.map((frame): F => admitted.has(frame) ? { ...frame, phase: "servicing", remaining: duration } : frame),
-  };
 }

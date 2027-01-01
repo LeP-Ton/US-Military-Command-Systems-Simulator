@@ -1,18 +1,16 @@
 import { markTerrain } from "@usaf/tactical-v2/terrain";
 import { stepFleet } from "@usaf/tactical-v2/fleet";
-import { depart, f35aMissionOutcome, fleetNetwork, fleetTargets, readyFrame, type FleetFrame, type SortiePhase } from "@usaf/fleet";
+import { coastalPlacement, f35aMissionOutcome, fleetNetwork, fleetTargets, launchPlanned, moveDeck, readyFrame, recoverFrame, type FlightFrame } from "@usaf/fleet";
 import {
-  appendEvents, routeEditEvents, campaignEffects, createFlightPlan, createGameEvent, createSortie, editFlightPlan,
+  appendEvents, routeEditEvents, campaignEffects, createFlightPlan, createGameEvent, editFlightPlan,
   getIntelAccessTier, hasTotalIntel, playable, prepareAirMission, recordOutcome, simulationStepSeconds,
 } from "@usaf/tactical";
-import type { NetworkProgress, GameAction, MissionSession, RouteState, Sortie, ThreatStage, Vector2 } from "@usaf/tactical";
-import { frameIds, home, missionFor, missionSeed, model, stages, targetPlacement, type FrameId, type MissionId } from "./missions";
+import type { NetworkProgress, GameAction, MissionSession, RouteState, ThreatStage, Vector2 } from "@usaf/tactical";
+import { deckIds, frameIds, home, missionFor, missionSeed, stages, targetPlacement, type FrameId, type MissionId } from "./missions";
 export * from "./missions";
 
-export interface Frame extends FleetFrame<Sortie, FrameId> {
-  phase: SortiePhase;
-  plannedRoute?: RouteState;
-}
+export { carrierAt, draftFromRoute } from "@usaf/fleet";
+export type Frame = FlightFrame<FrameId>;
 
 export interface Operation {
   mission: MissionId;
@@ -28,7 +26,7 @@ export interface Operation {
 
 export interface State extends NetworkProgress<MissionId> {
   fullView: boolean;
-  rules: "valley-1";
+  rules: "valley-1" | "coast-1";
   // 只在任务成功时推进。执行中的损失留在当前任务内，失败和改选都沿用本关初始编制。
   roster: readonly FrameId[];
   debriefs: Partial<Record<MissionId, Operation>>;
@@ -37,12 +35,12 @@ export interface State extends NetworkProgress<MissionId> {
   result: { mission: MissionId; success: boolean; recoveries: number; losses: number; reinforcement?: FrameId; snapshot?: Operation; dismissed?: boolean } | null;
 }
 
-export function freshCampaign(seed = "LIGHTNING"): State {
-  return { completed: [], failed: [], fullView: false, rules: "valley-1", roster: frameIds, debriefs: {}, seed, operation: null, result: null };
+export function freshCampaign(seed = "LIGHTNING", carrier = false): State {
+  return { completed: [], failed: [], fullView: false, rules: carrier ? "coast-1" : "valley-1", roster: carrier ? deckIds : frameIds, debriefs: {}, seed, operation: null, result: null };
 }
 
-export function networkFor(state: NetworkProgress<MissionId>) {
-  return fleetNetwork(stages, state, "A", (id) => missionFor(id).type);
+export function networkFor(state: NetworkProgress<MissionId> & Partial<Pick<State, "rules">>) {
+  return fleetNetwork(stages, state, state.rules === "coast-1" ? "B" : "A", (id) => missionFor(id).type);
 }
 
 export function available(state: State, id: MissionId): boolean {
@@ -58,11 +56,18 @@ export function previewOperation(state: State, id: MissionId): Operation {
   const mission = missionFor(id);
   const intelTier = getIntelAccessTier(networkFor(state));
   const finalDefense = mission.type === "FINAL_STRIKE" ? state.completed.map((key) => missionFor(key).type) : undefined;
-  const { battlefield, positions } = prepareAirMission(missionSeed(state.seed, id), enemyFor(state), intelTier,
-    finalDefense, mission.objectives.map((spec) => spec.id), targetPlacement);
+  const seed = missionSeed(state.seed, id);
+  const placement = state.rules === "coast-1" ? coastalPlacement(seed) : targetPlacement;
+  const origin = placement.base;
+  const { battlefield, positions } = prepareAirMission(seed, enemyFor(state), intelTier,
+    finalDefense, mission.objectives.map((spec) => spec.id), placement);
+  if ("layout" in placement) {
+    battlefield.coastLayout = placement.layout;
+    battlefield.coastVersion = placement.coastVersion;
+  }
   return {
-    mission: id, status: "planning", battlefield: { ...battlefield, terrain: [] }, origin: home, positions, intelTier,
-    frames: state.roster.map((id) => ({ ...readyFrame(id), plannedRoute: createFlightPlan(home, undefined, home) })),
+    mission: id, status: "planning", battlefield: { ...battlefield, terrain: [] }, origin, positions, intelTier,
+    frames: state.roster.map((id) => ({ ...readyFrame(id), plannedRoute: createFlightPlan(origin, undefined, origin) })),
     integrity: Object.fromEntries(mission.objectives.map((spec) => [spec.id, spec.integrity])),
     recoveries: 0,
   };
@@ -111,9 +116,7 @@ export function confirmRoutes(state: State): State {
   const ready = dispatchableFrames(current);
   if (!ready.length) return state;
   // 仅新增待命机的架次，不重建战场、事件或在空航班。
-  const frames = current.frames.map((frame) => ready.includes(frame) && frame.plannedRoute
-    ? { ...depart(frame, createSortie(frame.plannedRoute, model)), plannedRoute: undefined }
-    : frame);
+  const frames = launchPlanned(current.frames, ready, state.rules === "coast-1");
   const field = current.status === "planning" ? markTerrain(current.battlefield) : current.battlefield;
   const started = createGameEvent(field, "MISSION_STARTED", { aircraft: ready.map((frame) => frame.id) });
   return { ...state, operation: { ...current, status: "running", frames,
@@ -127,16 +130,6 @@ export function objectiveView(op: Operation) {
 
 export function planFor(frame: Frame) {
   return frame.flight?.route ?? frame.plannedRoute ?? createFlightPlan(home, undefined, home);
-}
-
-export function draftFromRoute(route: RouteState, origin: Vector2) {
-  const draft = createFlightPlan(origin, undefined, origin);
-  // 旧存档自动创建的目标点仅对当时的在空架次有效，不能在回收时变成玩家指令。
-  const navigation = route.waypoints.filter((point) =>
-    point.kind === "NAVIGATION" && point.id !== "objective" && point.id !== "secondary")
-    .map((point) => ({ ...point, position: { ...point.position }, status: "PENDING" as const }));
-  draft.waypoints.splice(1, 0, ...navigation);
-  return draft;
 }
 
 export function editRoute(state: State, frameId: FrameId, action: GameAction): State {
@@ -169,14 +162,15 @@ export function endMission(state: State): State {
 function finish(state: State, op: Operation, success: boolean): State {
   // 机号参与探测抽签。幸存机（含未出动的待命机）保留原编号，增援按编号填补一个空位。
   const survivors = op.frames.filter(frame => frame.phase !== "lost").map(frame => frame.id);
-  const reinforcement = success ? frameIds.find(id => !survivors.includes(id)) : undefined;
+  const ids: readonly FrameId[] = state.rules === "coast-1" ? deckIds : frameIds;
+  const reinforcement = success ? ids.find(id => !survivors.includes(id)) : undefined;
   const event = createGameEvent(op.battlefield, success ? "MISSION_SUCCESS" : "MISSION_FAILED");
   const snapshot = { ...op, battlefield: { ...op.battlefield, events: appendEvents(op.battlefield, [event]) } };
   const next = { ...state, ...recordOutcome(state, op.mission, success) };
   const unlocked = success && missionFor(op.mission).type === "INTEL" && hasTotalIntel(getIntelAccessTier(networkFor(next)));
   return {
     ...next,
-    roster: success ? frameIds.filter(id => survivors.includes(id) || id === reinforcement) : state.roster,
+    roster: success ? ids.filter(id => survivors.includes(id) || id === reinforcement) : state.roster,
     operation: null,
     fullView: state.fullView || unlocked,
     debriefs: success ? { ...state.debriefs, [op.mission]: snapshot } : state.debriefs,
@@ -192,10 +186,13 @@ function finish(state: State, op: Operation, success: boolean): State {
 }
 
 export function tick(state: State, dt = simulationStepSeconds): State {
-  const current = state.operation;
-  if (!current || current.status === "planning") return state;
+  const opBefore = state.operation;
+  if (!opBefore || opBefore.status === "planning") return state;
+  const carrier = state.rules === "coast-1";
+  // 自动驾驶本拍抵达的位置应与本拍结束时的甲板重合。
+  const current = carrier ? { ...opBefore, ...moveDeck(opBefore, dt) } : opBefore;
   const inputs = current.frames.flatMap(frame => frame.flight ? [{ id: frame.id, sortie: frame.flight }] : []);
-  const battle = stepFleet(current.battlefield, inputs, objectiveView(current), dt);
+  const battle = stepFleet(current.battlefield, inputs, objectiveView(current), dt, carrier ? "F-35B" : "F-35A");
   const integrity = { ...current.integrity };
   const events: MissionSession["events"] = [];
   const frames = current.frames.map((frame): Frame => {
@@ -207,10 +204,9 @@ export function tick(state: State, dt = simulationStepSeconds): State {
       const returning = sortie.route.waypoints[sortie.route.activeWaypointIndex]?.kind === "RECOVERY";
       return { ...frame, phase: returning ? "returning" : "outbound", flight: sortie };
     }
-    const parked = { ...frame, flight: undefined, parked: sortie.aircraft, lastRoute: sortie.route };
-    if (lost) return { ...parked, phase: "lost" };
+    if (lost) return { ...frame, flight: undefined, parked: sortie.aircraft, lastRoute: sortie.route, phase: "lost" };
     events.push(createGameEvent(battle.field, "EXTRACTION", {}, frame.id));
-    return { ...parked, phase: "ready", plannedRoute: draftFromRoute(sortie.route, current.origin) };
+    return recoverFrame(frame, sortie, current.origin);
   });
   const op: Operation = {
     ...current, frames, integrity, recoveries: current.recoveries + events.length,

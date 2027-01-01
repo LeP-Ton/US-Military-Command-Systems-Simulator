@@ -4,27 +4,27 @@
 
 - 系列门户为「美国军事指挥系统模拟器」（U.S. Military Command Systems Simulator）。六个军种目录使用 usa、usn、usaf、usmc、ussf、uscg，联合指挥单列 joint。各目录的 catalog.js 登记应用，apps/catalog.js 统一生成入口和发布路径。
 - L4 联合指挥放在 `apps/joint/command/`，L3 军种指挥放在 `apps/<军种>/command/`。同一装备系列的 L2 部队指挥与 L1 平台操作分别放在 `apps/<军种>/<装备>/tactical-command/` 和同级的终端目录。独立游戏在叶子目录维护自己的 package.json。
-- 根目录为 npm Workspaces 仓库。系列入口在 `portal/`，静态构建将三代共七个游戏入口汇入根目录的 `dist/`。开发入口为 `npm run dev`，可用 `npm run dev:f117`、`npm run dev:f35a`、`npm run dev:f35b` 独立运行篇章。
-- 三个篇章均为 L2。F-117、F-35A 属于美国空军，F-35B 属于美国海军陆战队。F-117 的游戏规则见下文。F-35A 管理逐机航线与手动多轮出动。F-35B 管理基地、跨基地回收及当地保障。
-- `packages/sim-core/` 提供共享的确定性随机数。`packages/tactical/` 从 F-117 提供任务网络、战术界面、航点交互与敌方态势模拟。F-35 多机共用同一战场的天气和雷达，每架飞机分别维护航线、燃油和告警。各篇章独立定义任务目标与存档。
+- 根目录为 npm Workspaces 仓库。系列入口在 `portal/`，静态构建将三代共九个游戏入口汇入根目录的 `dist/`。开发入口为 `npm run dev`，可用 `npm run dev:f117`、`npm run dev:f35a`、`npm run dev:f35b` 独立运行篇章。
+- 三个篇章均为 L2。F-117、F-35A 属于美国空军，F-35B 属于美国海军陆战队。F-117 的游戏规则见下文。F-35A 管理逐机航线与手动多轮出动。F-35B 在滨海战场从移动的两栖攻击舰起飞和返舰。
+- `packages/sim-core/` 提供共享的确定性随机数、地形插值及 `littoral.ts` 的二维海陆判定。`packages/tactical/` 从 F-117 提供任务网络、战术界面、航点交互与敌方态势模拟。F-35 多机共用同一战场的天气和雷达，每架飞机分别维护航线、燃油和告警。各篇章独立定义任务目标与存档。
 - 三个篇章的巡航速度、满油航程、单次雷达发现倍率与最大载弹量统一配置在 `packages/tactical/src/config/aircraftProfiles.ts`，共用 `game/useMissionClock.ts` 的固定时钟，每模拟秒推进 60 步。`game/useSimulationSpeed.ts` 控制单位时间内执行的步数。战场默认 1×，仅开发模式在任务执行时开放倍速，倍率不写入存档。
-- 三个篇章共用 `packages/tactical/src/domain/missionCatalog.ts` 的五类任务与双语说明、`ui/MissionBriefing.tsx` 的任务预览及 `domain/intelAccess.ts` 的权限和雷达报告。权限由已完成的情报行动派生，视图开关不授予权限。F-35B 的基地行动不授予或消耗情报权限。
+- 三个篇章共用 `packages/tactical/src/domain/missionCatalog.ts` 的五类任务与双语说明、`ui/MissionBriefing.tsx` 的任务预览及 `domain/intelAccess.ts` 的权限和雷达报告。权限由已完成的情报行动派生，视图开关不授予权限。
 - 三个篇章在 `packages/tactical/src/domain/campaignNetwork.ts` 共用分层任务网络。由阶段配置生成相邻连线和节点位置，由结算记录推导执行权限。成功关闭同层所有备选，失败允许重试或改选。战场影响由 `packages/tactical/src/domain/campaignEffects.ts` 共用，参数来自 `campaignBalance.ts`。仅对基础战场应用一次，恢复在途战场时不重复应用。
-- F-117 和 F-35A 的新战役共用 `procedural/campaignGenerator.ts` 的四阶段任务类型和种子、`domain/airMission.ts` 的战场准备与真实目标防御，以及任务网络、任务控制、引导和复盘组件。三个篇章共用 `game/routeCommands.ts` 的航点编辑和 `game/useMissionClock.ts` 的时钟与保存调度。F-35A 的多目标耐久与机队状态在篇章内维护，旧阶段和固定坐标的兼容逻辑集中于 `persistence.ts`。
-- 三篇章共用 `packages/tactical/src/domain/targetDefense.ts`，按实际目标、基地中心、地图尺寸与战役修正后的雷达范围选址。新战场先放火控，再放预警和搜索，最后生成情报。已保存的战场与复盘不重新布防。F-35A 额外限制目标与回收基地的距离，F-35B 使用固定目标与所有基地坐标。
-- `packages/fleet/` 是两款 F-35 的机群管理包，依赖 `packages/tactical/` 的飞行与战场模拟。共用飞机状态、出动、目标耐久和回收判定。F-35A 每次点击「确认航线」时派出所有已有导航航点的待命机，每架次沿航线最多攻击两个不同的有效目标，按架次保存余弹和已攻击目标。返航后保留本机航线，等待再次确认。只有 F-35B 使用机群召回和整备队列，由基地保障模块控制整备计时与物资消耗。
-- F-35B 的 `src/baseSupport.ts` 独立维护基地启用、开线、库存调拨、回收位和整备规则。作战成败不得授予我方装备或设施升级。部署、开线、转场与作战共用时段预算，保障操作不占主线节点。
-- 第二、三代 F-117 和各代 F-35 篇章在窄屏使用原始字号，任务节点重排为卡片，战术地图、操作面板和态势面板纵向滚动。F-35B 的规划草稿随战役存档按行动和飞机保存；回收位在实际派遣时预约。
+- 三个篇章的新战役共用 `procedural/campaignGenerator.ts` 的四阶段任务类型和种子、`domain/airMission.ts` 的战场准备与真实目标防御，以及任务网络、任务控制、引导和复盘组件。三个篇章共用 `game/routeCommands.ts` 的航点编辑和 `game/useMissionClock.ts` 的时钟与保存调度。F-35A 的多目标耐久与机队状态在篇章内维护，旧阶段和固定坐标的兼容逻辑集中于 `persistence.ts`。
+- 三篇章共用 `packages/tactical/src/domain/targetDefense.ts`，按实际目标、基地中心、地图尺寸与战役修正后的雷达范围选址。新战场先放火控，再放预警和搜索，最后生成情报。已保存的战场与复盘不重新布防。F-35A 额外限制目标与回收基地的距离，F-35B 通过 `packages/fleet/src/carrier.ts` 的 coastalPlacement 限定岸上选址，任务部署和地表共用场次种子。
+- `packages/fleet/` 是两款 F-35 的机群管理包，依赖 `packages/tactical/` 的飞行与战场模拟。共用飞机状态、出动、目标耐久和回收判定。F-35A 每次点击「确认航线」时派出所有已有导航航点的待命机，每架次沿航线最多攻击两个不同的有效目标，按架次保存余弹和已攻击目标。返航后保留本机航线，等待再次确认。F-35B 采用同一派遣方式，每架次携带一枚弹药。
+- 三代 F-35B 入口位于 `apps/usmc/f35b/`。第一代复用 `@usaf/f35a/chapter`，第二、三代复用 `@usaf/f35a-v2/chapter`，各代使用对应的地图和模拟。各代按行动代码和节点共用海岸布局。战场的 `coastLayout` 和 `coastVersion` 随任务存档和复盘保存，绘图线程、选址、巡航和地表缓存必须使用同一版本。有布局无版本的记录沿用第一版七种布局，无布局的旧舰载战场保留原西岸及椭圆航迹。`packages/fleet/src/patrol.ts` 根据连续水域生成闭合巡航线。三代共用 `packages/fleet/src/sorties.ts` 的派遣、回收和航线草稿。`packages/fleet/src/carrier.ts` 按战场时间推导舰位，待命机随舰，飞行中的起点固定，回收航点逐拍追舰。舰载进度与旧基地存档相互隔离。
+- 第二、三代 F-117 和各代 F-35 篇章在窄屏使用原始字号，任务节点重排为卡片，战术地图、操作面板和态势面板纵向滚动。
 - 系列导航与本地运行方式见根目录 `README.md`。F-117 的中英文原设计文档现位于 `apps/usaf/f117/tactical-command/`。
 
 ## 第二代等高线与第三代卫星地图
 
-- 代际沿用军种和装备目录。第二代 L2 入口位于 `apps/usaf/<装备>/tactical-command-v2/`，通过军种清单的 `generation: 2` 发布到 `v2/usaf/<装备>/`。运行命令为 `npm run dev:f117-v2` 和 `npm run dev:f35a-v2`。第一代原网址和旧链接保持不变。
+- 代际沿用军种和装备目录。第二代 L2 入口位于 `apps/<军种>/<装备>/tactical-command-v2/`，通过军种清单的 `generation: 2` 发布到 `v2/<军种>/<装备>/`。运行命令为 `npm run dev:f117-v2`、`npm run dev:f35a-v2` 和 `npm run dev:f35b-v2`。第一代原网址和旧链接保持不变。
 - `packages/tactical-v2/` 维护第二代地表、逐站遮蔽、传感器、模拟推进与地图。复用第一代稳定的战役、航线和界面模块。第一代不依赖后续版本。三代进度、任务引导与复盘独立，语言偏好共用。
-- 第三代入口使用同级的 `tactical-command-v3/` 和 `v3/usaf/<装备>/`，开发命令为 `npm run dev:f117-v3` 和 `npm run dev:f35a-v3`。第三代通过 `EditionContext` 注入 `packages/tactical-v3/` 的离线模拟卫星底图与战术符号绘制层。三代切换等高线仍使用同一套符号与选站交互。第三代沿用第二代天气、模拟和篇章规则。F-35A 的两款河谷入口共用 `@usaf/f35a-v2/chapter`。切换底图不切换存档。
-- 第二代与第三代 F-117 山地、F-35A 河谷按任务种子生成，传感器与画布采样相同地表。两代共用 `packages/tactical-v2/src/geography/`。其中 `region.ts` 按行动代码确定战役地域，`landforms.ts` 按地域、任务种子与篇章生成公里高程，`hydrology.ts` 提供绘图用的水系。两代的公里地表共用 `ui/contourRaster.ts` 的分级等高线。二代预绘高清图幅，三代切换后按需绘制，保留三代战术符号。地表版本在首飞时固定，旧版在途任务和复盘通过 `missionTerrain` 读取原地表，后台绘图也必须传递版本。地图缩放只改变视口，任务坐标和存档不随之缩放。普通视图的选站遮蔽分析只读玩家报告。下文第一代矩形地形和旧档兼容约定不适用于第二代和第三代，差异见 `docs/game-mechanics.md`。
-- 三代 F-35A 通过 `packages/fleet/src/management.ts` 的 `f35aMissionOutcome` 统一结算。在空架次结束后，全部目标摧毁即成功，允许零回收及全机损失。F-35B 仍单独检查回收和幸存机。
-- 第二代和第三代 F-35A 在同一任务网络中继承机队。战役的 `roster` 保存本关初始机号，成功后幸存机补充一架、上限四架，全损过关后单机开局。任务的 `frames` 记录实际出动和损失，失败、重试及同层改选不扣减战役编制。
+- 第三代入口使用同级的 `tactical-command-v3/` 和 `v3/<军种>/<装备>/`，开发命令为 `npm run dev:f117-v3`、`npm run dev:f35a-v3` 和 `npm run dev:f35b-v3`。第三代通过 `EditionContext` 注入 `packages/tactical-v3/` 的离线模拟卫星底图与战术符号绘制层。三代切换等高线仍使用同一套符号与选站交互。第三代沿用第二代天气、模拟和篇章规则。F-35A 的两款河谷入口共用 `@usaf/f35a-v2/chapter`。切换底图不切换存档。
+- 第二代与第三代 F-117 山地、F-35A 河谷、F-35B 滨海按任务种子生成，传感器与画布采样相同地表。两代共用 `packages/tactical-v2/src/geography/`。其中 `region.ts` 按行动代码确定战役地域，`landforms.ts` 按地域、任务种子与篇章生成公里高程，`hydrology.ts` 提供绘图用的水系。两代的公里地表共用 `ui/contourRaster.ts` 的分级等高线。二代预绘高清图幅，三代切换后按需绘制，保留三代战术符号。地表版本在首飞时固定，旧版在途任务和复盘通过 `missionTerrain` 读取原地表，后台绘图也必须传递版本。地图缩放只改变视口，任务坐标和存档不随之缩放。普通视图的选站遮蔽分析只读玩家报告。下文第一代矩形地形和旧档兼容约定不适用于第二代和第三代，差异见 `docs/game-mechanics.md`。
+- 三代 F-35A 和舰载 F-35B 通过 `packages/fleet/src/management.ts` 的 `f35aMissionOutcome` 统一结算。在空架次结束后，全部目标摧毁即成功，允许零回收及全机损失。
+- 两款 F-35 第一代每关恢复四机，第二代和第三代在同一任务网络中继承机队。战役的 `roster` 保存本关初始机号，成功后幸存机补充一架、上限四架，全损过关后单机开局。任务的 `frames` 记录实际出动和损失，失败、重试及同层改选不扣减战役编制。
 
 ## F-117 篇章基本信息
 - 项目名称：`F-117 Tactical Command System`（中文名：`F-117 战术指挥系统`，包名：`f117-tactical-command-system`）。
@@ -65,7 +65,7 @@
 - 情报权限由已完成 INTEL 节点派生：任务网络最多包含两个 INTEL 节点，一次完成后精确识别后续任务全部雷达位置与类型，两次后正式解锁默认开启且可关闭的 `TOTAL INTEL` 完整敌方态势；锁定节点可只读预览当前研判地图但不可执行。
 - 任务网络不维护连续情报质量资源、任务基础情报精度或独立 Intel 点数；INTEL 的长期收益完全由已完成节点派生的离散权限表示。
 - 任务事件最多保留最近 200 条并按事件 ID 驱动音频；结构化事件与敌方内部评分只在 `TOTAL INTEL`、全景复盘或开发调试视图中显示。
-- Run、Campaign、当前 Mission 与成功任务复盘每秒自动保存到浏览器 `localStorage`；三个篇章存档版本均为 3，兼容版本 1、2，新载荷带 `BOTTOM_LEFT` 地图坐标标记。v1 与会话-17期间无坐标标记的 v2 规划任务按节点 Seed 与既有任务收益重建并清除旧航线，运行中、结果与历史复盘保留原地图；带标记的 v2 原样恢复已保存的随机撤离区。刷新时飞行中的 Mission 保持执行并强制返回战术视图。
+- Run、Campaign、当前 Mission 与成功任务复盘每秒自动保存到浏览器 `localStorage`；第一代存档版本为 3，兼容版本 1、2，新载荷带 `BOTTOM_LEFT` 地图坐标标记。v1 与会话-17期间无坐标标记的 v2 规划任务按节点 Seed 与既有任务收益重建并清除旧航线，运行中、结果与历史复盘保留原地图；带标记的 v2 原样恢复已保存的随机撤离区。刷新时飞行中的 Mission 保持执行并强制返回战术视图。
 - 右侧 `MAP ELEMENTS` 解释并定位飞机、目标、撤离区、航点、地形、动态天气和玩家已知雷达；普通视图不得借此泄露真实雷达位置。
 - Mission Generator 当前没有严格的路径可达性或数学可通关证明；只保证部署坐标边界与目标区最低 Fire Control 覆盖等局部约束。
 - `main` 分支通过 GitHub Actions 构建并部署到 GitHub Pages，Vite 使用相对资源基址兼容仓库子路径。

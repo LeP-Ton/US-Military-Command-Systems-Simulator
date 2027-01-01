@@ -1,6 +1,8 @@
+import { coastMap, coastNames, type CoastVersion, type CoastLayout } from "@usaf/sim-core";
 import { regionFor, type Region } from "./region";
 import { terrainFor, type HeightField, type TerrainVersion } from "./classic";
 import { clamp, extentKm, mix, smooth, texture } from "./terrainMath";
+import { coastline, shapeCoast } from "./coast";
 import { regionalGrid } from "./landforms";
 
 export { clamp, extentKm, mix, texture } from "./terrainMath";
@@ -78,17 +80,26 @@ function previousGrid(seed: string, model: Model) {
 }
 
 // 一公里高程网格同时提供给卫星、等高线、雾和逐站遮蔽。亚公里材质不参与判定。
-export function landscape(seed: string, model: Model = "F-117", version: TerrainVersion = "km-2"): Landscape {
-  const key = version + ":" + model + ":" + seed;
+export function landscape(seed: string, model: Model = "F-117", version: TerrainVersion = "km-2", layout?: CoastLayout, coastVersion: CoastVersion = 1): Landscape {
+  const key = version + ":" + model + ":" + coastVersion + ":" + (layout ?? "") + ":" + seed;
   const found = cache.get(key);
   if (found) return found;
   const region = regionFor(seed, version);
   const { grid, water } = version === "km-1"
     ? previousGrid(seed, model)
     : regionalGrid(seed, region, model === "F-35A");
+  const coast = model === "F-35B" && layout ? coastMap(seed, layout, coastVersion) : undefined;
+  const shore = model === "F-35B" && !coast ? coastline(seed) : undefined;
+  if (coast) {
+    for (let y = 0; y <= extentKm; y++) for (let x = 0; x <= extentKm; x++) {
+      grid[y * stride + x] *= smooth(clamp(coast.distance(x, y) / 72));
+    }
+  }
+  if (shore) shapeCoast(grid, shore);
   const result: Landscape = {
+    coast, shore,
     region, water, sampleStep: 1, terrainVersion: version,
-    regionName: version === "km-2" ? region.name : undefined,
+    regionName: coast ? coastNames[coast.layout] : shore ? ["滨海", "Littoral"] : version === "km-2" ? region.name : undefined,
     elevation(x, y) {
       x = Math.max(0, Math.min(extentKm, x));
       y = Math.max(0, Math.min(extentKm, y));

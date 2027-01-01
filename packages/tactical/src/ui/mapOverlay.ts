@@ -11,6 +11,9 @@ export type FleetModel = "F-35A" | "F-35B";
 
 export interface MapOverlay {
   aircraftLabel: FleetModel;
+  /** 舰艏相对正北的顺时针弧度。 */
+  carrierHeading?: number;
+  patrol?: readonly Vector2[];
   baseLabel: string;
   selectedAircraftId: string;
   aircraft: readonly { id: string; state: AircraftState; active: boolean }[];

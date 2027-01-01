@@ -35,20 +35,20 @@ test("目录与锁文件中的应用一一对应，入口和旧网址唯一", ()
   }
 });
 
-test("第二代只发布空军两款机型，第一代入口与旧链接保持独立", () => {
+test("第二代发布三款机型，第一代入口与旧链接保持独立", () => {
   const second = applications.filter(app => app.generation === 2);
-  assert.deepEqual(second.map(app => app.route).sort(), ["v2/usaf/f117", "v2/usaf/f35a"]);
+  assert.deepEqual(second.map(app => app.route).sort(), ["v2/usaf/f117", "v2/usaf/f35a", "v2/usmc/f35b"]);
   for (const app of second) {
     assert.equal(app.legacy, undefined);
-    assert.equal(app.source, "apps/usaf/" + app.equipment + "/tactical-command-v2");
+    assert.equal(app.source, "apps/" + app.route.slice(3) + "/tactical-command-v2");
   }
 });
 
 test("第三代卫星图独立发布，沿用装备短名", () => {
   const third = applications.filter(app => app.generation === 3);
-  assert.deepEqual(third.map(app => app.route).sort(), ["v3/usaf/f117", "v3/usaf/f35a"]);
+  assert.deepEqual(third.map(app => app.route).sort(), ["v3/usaf/f117", "v3/usaf/f35a", "v3/usmc/f35b"]);
   for (const app of third) {
     assert.equal(app.legacy, undefined);
-    assert.equal(app.source, "apps/usaf/" + app.equipment + "/tactical-command-v3");
+    assert.equal(app.source, "apps/" + app.route.slice(3) + "/tactical-command-v3");
   }
 });

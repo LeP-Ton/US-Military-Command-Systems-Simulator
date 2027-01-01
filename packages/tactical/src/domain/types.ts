@@ -249,6 +249,10 @@ export interface GameEvent {
 }
 
 export interface MissionSession {
+  /** 旧舰载任务无此字段，继续使用西岸和固定航迹。 */
+  coastLayout?: import("@usaf/sim-core").CoastLayout;
+  /** 有布局但未标版本的战场采用第一版七种海岸。 */
+  coastVersion?: import("@usaf/sim-core").CoastVersion;
   id: string;
   seed: string;
   status: MissionStatus;

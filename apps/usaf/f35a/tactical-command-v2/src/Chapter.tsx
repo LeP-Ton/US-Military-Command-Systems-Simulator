@@ -1,8 +1,9 @@
-import { FleetPicker } from "@usaf/fleet";
+import { coastNames } from "@usaf/sim-core";
+import { FleetPicker, patrolFor } from "@usaf/fleet";
 import { useMemo, useState } from "react";
 import { useEdition } from "@usaf/tactical-v2/edition";
 import {
-  AirCampaignNetwork, CollapsibleSection, MissionControls, MissionTutorial,
+  AirCampaignNetwork, CarrierStatus, CollapsibleSection, MissionControls, MissionTutorial,
   ObjectivePanel, baseArea, createSortie, hasTotalIntel, missionEffectKey, playable,
   useBattleClock, useFleetCampaign, useI18n, useMissionTutorial, type MissionSession,
 } from "@usaf/tactical";
@@ -11,19 +12,25 @@ import "@usaf/tactical/styles.css";
 import "@usaf/tactical-v2/styles.css";
 import {
   canDispatch, confirmRoutes, dispatchableFrames, editRoute, endMission, enemyFor, fleetAlarm, freshCampaign,
-  frameIds, model, networkFor, objectiveView, planFor, prepare, previewOperation, tick, type FrameId, type MissionId, type Operation,
+  carrierAt, frameIds, networkFor, objectiveView, planFor, prepare, previewOperation, tick, type FrameId, type MissionId, type Operation,
 } from "./game";
 import { restoreCampaign } from "./persistence";
 
 export function F35AChapter() {
+  return <FleetChapter />;
+}
+
+export function FleetChapter({ carrier = false }: { carrier?: boolean }) {
+  const model = carrier ? "F-35B" : "F-35A";
   const { generation } = useEdition();
-  const prefix = "usaf:f35a-v" + generation;
+  const prefix = (carrier ? "usmc:f35b-coast-v" : "usaf:f35a-v") + generation;
   const { copy, language } = useI18n();
   const debug = useMemo(() => import.meta.env.DEV && new URLSearchParams(window.location.search).get("ai-debug") === "1", []);
   const tutorial = useMissionTutorial(prefix + ":mission-tutorial:v1");
-  const [state, setState] = useFleetCampaign(prefix + ":campaign", freshCampaign, restoreCampaign);
-  const { completed, failed, legacyStages, operation: active } = state;
-  const network = useMemo(() => networkFor({ completed, failed, legacyStages }), [completed, failed, legacyStages]);
+  const [state, setState] = useFleetCampaign(prefix + ":campaign",
+    () => freshCampaign(undefined, carrier), value => restoreCampaign(value, carrier));
+  const { completed, failed, rules, legacyStages, operation: active } = state;
+  const network = useMemo(() => networkFor({ completed, failed, legacyStages, rules }), [completed, failed, legacyStages, rules]);
   const nextMission = network.nodes.find(playable)?.id ?? "final";
   const [selected, setSelected] = useState<MissionId>(active?.mission ?? state.result?.mission ?? nextMission);
   const [aircraftId, setAircraftId] = useState<FrameId>(active?.frames[0].id ?? state.roster[0]);
@@ -36,10 +43,14 @@ export function F35AChapter() {
   const simulation = useBattleClock(running, setState, (current, dt) => tick(current, dt));
   const strength = state.roster.length + "/" + frameIds.length;
   const zh = language === "zh";
-  const subtitle = op || completed.includes("final")
+  const preview = useMemo(() => op ? undefined : state.debriefs[selected] ?? previewOperation(state, selected), [op, state, selected]);
+  const layout = (op ?? preview)?.battlefield.coastLayout;
+  const coastTitle = layout ? coastNames[layout][language === "zh" ? 0 : 1] : language === "zh" ? "滨海" : "Littoral";
+  const subtitle = carrier
+    ? (zh ? `美国海军陆战队 // ${coastTitle} · 机队 ` : `USMC // ${coastTitle} · FLEET `) + strength
+    : op || completed.includes("final")
     ? (zh ? "美国空军 // 河谷战场" : "U.S. AIR FORCE // VALLEY")
     : (zh ? "河谷战场 // 机队编制 " : "VALLEY // FLEET ") + strength;
-  const preview = useMemo(() => op ? undefined : state.debriefs[selected] ?? previewOperation(state, selected), [op, state, selected]);
 
   function returnToNetwork() {
     if (result?.success) setSelected(nextMission);
@@ -77,6 +88,8 @@ export function F35AChapter() {
       mission,
       alarmStage: running ? fleetAlarm(op) : undefined,
       overlay: {
+        carrierHeading: carrier ? carrierAt(mission).heading : undefined,
+        patrol: planning && mission.coastLayout ? patrolFor(mission.seed, mission.coastLayout, mission.coastVersion ?? 1).points : undefined,
         aircraftLabel: model, baseLabel: copy.fleet.base, selectedAircraftId: frame.id,
         aircraft: op.frames.filter(({ phase }) => finished || phase !== "lost").map((item) => ({
           id: item.id, active: finished || Boolean(item.flight),
@@ -113,6 +126,7 @@ export function F35AChapter() {
         <CollapsibleSection title={copy.fleet.status} meta={finished ? op.frames.length
           : (planning ? copy.fleet.planned + " " + dispatchable.length : copy.fleet.airborne + " " + airborne) + "/" + op.frames.length}>
           {picker}
+          {carrier && <CarrierStatus position={op.origin} />}
           {awaitingRecovery && <p className="hint">{copy.fleet.awaitingRecovery}</p>}
           {running && frame.phase === "lost" && !airborne && <p className="hint">{copy.fleet.selectReady}</p>}
         </CollapsibleSection>
@@ -129,11 +143,12 @@ export function F35AChapter() {
     <FleetTerminal chapter={model} subtitle={subtitle} seed={state.seed} running={running}
       simulation={simulation} view={view} onTutorial={tutorial.start} onReset={(seed) => {
         if ((completed.length || failed.length || state.result) && !window.confirm(copy.fleet.restart)) return;
-        setState(freshCampaign(seed || "LIGHTNING"));
+        const fresh = freshCampaign(seed || "LIGHTNING", carrier);
+        setState(fresh);
         setInspection(undefined);
         setReplay(undefined);
         setSelected("survey");
-        setAircraftId(frameIds[0]);
+        setAircraftId(fresh.roster[0]);
       }}
       network={preview && <AirCampaignNetwork nodes={network.nodes} edges={network.edges} enemy={enemyFor(state)}
         status={completed.includes("final") ? "VICTORY" : "ACTIVE"} selectedId={selected}

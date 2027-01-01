@@ -1,3 +1,4 @@
+import { drawHull } from "../../tactical/src/ui/carrierSymbol";
 import type { DisplayRadar, TacticalPicture, Vector2 } from "@usaf/tactical-v2/edition";
 
 export const ink = {
@@ -134,6 +135,11 @@ export function recoveryZone(ctx: Ctx, view: TacticalPicture) {
   const x = area.x * scale + w, y = area.y * scale + h;
   ctx.save();
   ctx.translate(x, y);
+  if (overlay?.carrierHeading !== undefined) {
+    drawHull(ctx, overlay.carrierHeading);
+    ctx.restore();
+    return;
+  }
   ctx.fillStyle = "#65c99a1c";
   ctx.fillRect(-w, -h, 2 * w, 2 * h);
   ctx.strokeStyle = "#78daa899";

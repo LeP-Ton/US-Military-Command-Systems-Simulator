@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { classicCoast } from "./classicCoast";
+import { useMemo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { gameConfig } from "../config/gameConfig";
 import { getBeliefHeatmapOpacityScale, getBeliefPeak } from "../domain/beliefMap";
 import { canEditWaypoint } from "../domain/route";
@@ -7,6 +8,7 @@ import type { GameAction } from "../game/gameReducer";
 import f117TopSilhouette from "../assets/f117-top-silhouette.png";
 import type { MapElementSelection } from "./mapSelection";
 import type { MapOverlay } from "./mapOverlay";
+import { drawCarrier, drawPatrol, onDeck } from "./carrierSymbol";
 import { drawF35 } from "./F35Silhouette";
 import { drawRoute, type RouteObstacle } from "./routePath";
 import { useI18n } from "../i18n/I18n";
@@ -168,6 +170,8 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
   const { copy } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
+  const carrier = overlay?.carrierHeading !== undefined;
+  const coast = useMemo(() => carrier ? classicCoast(mission.seed, mission.coastLayout, mission.coastVersion) : undefined, [carrier, mission.seed, mission.coastLayout, mission.coastVersion]);
   const editable = mission.status === "PLANNING" || mission.status === "RUNNING";
   const editMode = mission.status === "RUNNING" ? "RUNNING" : "PLANNING";
 
@@ -223,6 +227,8 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
         drawLabel(label, x, y, width);
       };
 
+      coast?.(context, metrics.scale);
+      drawPatrol(context, overlay, metrics.scale);
       context.strokeStyle = "rgba(75, 133, 116, 0.18)";
       context.lineWidth = 1 / metrics.scale;
       for (let value = 0; value <= gameConfig.world.width; value += gameConfig.world.gridStep) {
@@ -297,7 +303,7 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
         context.restore();
       });
 
-      const recoveryAreas = overlay?.bases ?? [{ area: mission.extractionArea, label: copy.canvas.extraction, available: true }];
+      const recoveryAreas = carrier ? [] : overlay?.bases ?? [{ area: mission.extractionArea, label: copy.canvas.extraction, available: true }];
       for (const { area: extractionArea, label, available } of recoveryAreas) {
         context.save();
         if (!available) context.globalAlpha = 0.6;
@@ -475,6 +481,7 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
       const sameBase = Boolean(overlay && firstWaypoint && lastWaypoint?.kind === "RECOVERY" &&
         firstWaypoint.position.x === lastWaypoint.position.x && firstWaypoint.position.y === lastWaypoint.position.y);
       const markers = mission.route.waypoints.flatMap((waypoint, index) => {
+        if (carrier && waypoint.kind !== "NAVIGATION") return [];
         if (sameBase && waypoint.kind === "RECOVERY") return [];
         const { x, y } = waypoint.position;
         const label = index === 0 ? sameBase ? "INS / RTN" : "INS" : waypoint.kind === "RECOVERY" ? "RTN" : String(index).padStart(2, "0");
@@ -485,6 +492,7 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
       });
       if (aircraftImage) reserve(mission.aircraft.position.x - 24, mission.aircraft.position.y - 24, 48, 48);
       const plotted = (overlay?.aircraft ?? [])
+        .filter(a => !carrier || !onDeck(a.state.position, mission.extractionArea))
         .filter((aircraft) => aircraft.active || aircraft.id === overlay?.selectedAircraftId)
         .sort((left, right) => Number(left.id === overlay?.selectedAircraftId) - Number(right.id === overlay?.selectedAircraftId))
         .map((aircraft, index, all) => {
@@ -501,7 +509,8 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
           return { ...aircraft, labelX, labelY };
         });
       // 飞行中的战场更新已触发重绘，沿用浏览器时间，不另启模拟时钟。
-      drawRoute(context, mission, metrics.scale, obstacles, reduceMotion ? undefined : timestampMs);
+      drawRoute(context, mission, metrics.scale, obstacles, reduceMotion ? undefined : timestampMs, carrier);
+      if (carrier && overlay) drawCarrier(context, overlay, mission.extractionArea, metrics, obstacles);
       for (const { waypoint, index, label, labelY } of markers) {
         const completed = waypoint.status === "COMPLETED";
         const selected = index === selectedIndex || Boolean(sameBase && index === 0 && selectedIndex === mission.route.waypoints.length - 1);
@@ -587,7 +596,7 @@ export function TacticalMap({ mission, showBelief, selectedIndex, onSelect, disp
       aircraftImage?.removeEventListener("load", handleImageLoad);
       observer.disconnect();
     };
-  }, [copy, mission, selectedIndex, showBelief, mapSelection, overlay]);
+  }, [carrier, coast, copy, mission, selectedIndex, showBelief, mapSelection, overlay]);
 
   const findWaypointIndex = (position: Vector2): number => {
     const canvas = canvasRef.current;

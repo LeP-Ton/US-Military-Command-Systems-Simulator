@@ -1,3 +1,4 @@
+import { carrierGold, carrierIsland, carrierOutline, deckMarks } from "../packages/tactical/src/ui/carrierSymbol";
 import type { AircraftModel } from "../packages/tactical/src/config/aircraftProfiles";
 import nighthawk from "../packages/tactical/src/assets/f117-top-silhouette.png";
 import { icon, jetShape } from "./symbols";
@@ -89,18 +90,22 @@ function scenario(model: AircraftModel, t: Translate) {
     };
   }
   routes.push(
-    { path: "M139 402 L450 235", flight: { id: "01", offset: .38, duration: 18 } },
-    { path: "M450 235 L748 402", flight: { id: "02", offset: .45, duration: 17 } },
-    { path: "M748 402 L139 402" },
-    { path: "M450 235 L610 102", gold: true, flight: { id: "03", offset: .37, duration: 12 } },
-    { path: "M748 402 L832 195", gold: true, flight: { id: "04", offset: .35, duration: 13 } },
+    { path: "M145 280 L370 160 L665 134", flight: { id: "01", offset: .38, duration: 18 } },
+    { path: "M145 280 L395 367 L725 404", flight: { id: "02", offset: .45, duration: 19 } },
+    { path: "M665 134 L465 229 L145 280", gold: true, flight: { id: "03", offset: .37, duration: 17 } },
+    { path: "M725 404 L467 305 L145 280", gold: true, flight: { id: "04", offset: .35, duration: 18 } },
   );
   return {
-    routes, legend: [t("转场", "Transfer"), t("任务", "Sortie")],
-    radars: radar(697, 205, 75, 195),
-    markers: direction(323, 402, 180) + base(139, 402, t("后方主基地", "Main base")) + base(450, 235, t("西部前进基地", "West base"))
-      + base(748, 402, t("东部前进基地", "East base")) + target(610, 102, t("西区目标", "West target"))
-      + target(832, 195, t("东区目标", "East target")),
+    routes, legend: [t("出动", "Launch"), t("返舰", "Recovery")],
+    radars: radar(710, 227, 111, 195) + radar(605, 363, 89, 120),
+    markers: `<g transform="translate(145 280)">
+      <g transform="scale(1.3)">
+        <path d="${carrierOutline}" fill="${carrierGold}" stroke="#07100e" stroke-width="2" paint-order="stroke"/>
+        <path d="${carrierIsland}" fill="#513b16"/>
+        <path d="${deckMarks}" fill="none" stroke="#93601e"/>
+      </g>
+      <text y="49" fill="${carrierGold}">${t("两栖攻击舰", "Assault ship")}</text></g>`
+      + target(665, 134, t("目标 01", "Target 01")) + target(725, 404, t("目标 02", "Target 02")),
   };
 }
 
@@ -143,7 +148,7 @@ let paused = motion.matches;
 export function showPreview(container: HTMLElement, model: AircraftModel, t: Translate, satellite = false) {
   const { routes, markers, radars, legend } = scenario(model, t);
   const valley = model === "F-35A";
-  const background = satellite ? satelliteMap(valley ? "DUNE" : "ATLAS", valley) : terrain(model);
+  const background = satellite ? satelliteMap(valley ? "DUNE" : "ATLAS", valley, model === "F-35B") : terrain(model);
   container.innerHTML = `
     <div class="chart" aria-hidden="true">
       <svg viewBox="0 0 ${mapWidth} ${mapHeight}" class="overlay">

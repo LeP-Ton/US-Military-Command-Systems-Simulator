@@ -1,16 +1,15 @@
-import { advanceFleet, depart, f35aMissionOutcome, fleetNetwork, fleetTargets, readyFrame, type FleetFrame, type SortiePhase } from "@usaf/fleet";
+import { coastMap, type CoastMap } from "@usaf/sim-core";
+import { advanceFleet, coastalPlacement, f35aMissionOutcome, fleetNetwork, fleetTargets, launchPlanned, moveDeck, readyFrame, recoverFrame, type FlightFrame } from "@usaf/fleet";
 import {
-  appendEvents, routeEditEvents, campaignEffects, createFlightPlan, createGameEvent, createSortie, editFlightPlan,
+  appendEvents, routeEditEvents, campaignEffects, createFlightPlan, createGameEvent, editFlightPlan,
   getIntelAccessTier, hasTotalIntel, playable, prepareAirMission, recordOutcome, simulationStepSeconds,
 } from "@usaf/tactical";
-import type { NetworkProgress, GameAction, MissionSession, RouteState, Sortie, ThreatStage, Vector2 } from "@usaf/tactical";
-import { frameIds, home, missionFor, missionSeed, model, stages, targetPlacement, type FrameId, type MissionId } from "./missions";
+import type { NetworkProgress, GameAction, MissionSession, RouteState, ThreatStage, Vector2 } from "@usaf/tactical";
+import { deckIds, frameIds, home, missionFor, missionSeed, model, stages, targetPlacement, type FrameId, type MissionId } from "./missions";
 export * from "./missions";
 
-export interface Frame extends FleetFrame<Sortie, FrameId> {
-  phase: SortiePhase;
-  plannedRoute?: RouteState;
-}
+export { carrierAt, draftFromRoute } from "@usaf/fleet";
+export type Frame = FlightFrame<FrameId>;
 
 export interface Operation {
   mission: MissionId;
@@ -27,18 +26,19 @@ export interface Operation {
 export interface State extends NetworkProgress<MissionId> {
   fullView: boolean;
   effectVersion: 2;
+  carrier?: boolean;
   debriefs: Partial<Record<MissionId, Operation>>;
   seed: string;
   operation: Operation | null;
   result: { mission: MissionId; success: boolean; recoveries: number; losses: number; snapshot?: Operation; dismissed?: boolean } | null;
 }
 
-export function freshCampaign(seed = "LIGHTNING"): State {
-  return { completed: [], failed: [], fullView: false, effectVersion: 2, debriefs: {}, seed, operation: null, result: null };
+export function freshCampaign(seed = "LIGHTNING", carrier = false): State {
+  return { carrier, completed: [], failed: [], fullView: false, effectVersion: 2, debriefs: {}, seed, operation: null, result: null };
 }
 
-export function networkFor(state: NetworkProgress<MissionId>) {
-  return fleetNetwork(stages, state, "A", (id) => missionFor(id).type);
+export function networkFor(state: NetworkProgress<MissionId> & Pick<State, "carrier">) {
+  return fleetNetwork(stages, state, state.carrier ? "B" : "A", (id) => missionFor(id).type);
 }
 
 export function available(state: State, id: MissionId): boolean {
@@ -54,11 +54,22 @@ export function previewOperation(state: State, id: MissionId): Operation {
   const mission = missionFor(id);
   const intelTier = getIntelAccessTier(networkFor(state));
   const finalDefense = mission.type === "FINAL_STRIKE" ? state.completed.map((key) => missionFor(key).type) : undefined;
-  const { battlefield, positions } = prepareAirMission(missionSeed(state.seed, id), enemyFor(state), intelTier,
-    finalDefense, mission.objectives.map((spec) => spec.id), targetPlacement);
+  const seed = missionSeed(state.seed, id);
+  const placement = state.carrier ? coastalPlacement(seed) : targetPlacement;
+  const origin = placement.base;
+  const { battlefield, positions } = prepareAirMission(seed, enemyFor(state), intelTier,
+    finalDefense, mission.objectives.map((spec) => spec.id), placement);
+  if ("layout" in placement) {
+    battlefield.coastLayout = placement.layout;
+    battlefield.coastVersion = placement.coastVersion;
+  }
+  if (battlefield.coastLayout) {
+    const map = coastMap(battlefield.seed, battlefield.coastLayout);
+    battlefield.terrain = inlandTerrain(battlefield.terrain, map);
+  }
   return {
-    mission: id, status: "planning", battlefield, origin: home, positions, intelTier,
-    frames: frameIds.map((id) => ({ ...readyFrame(id), plannedRoute: createFlightPlan(home, undefined, home) })),
+    mission: id, status: "planning", battlefield, origin, positions, intelTier,
+    frames: (state.carrier ? deckIds : frameIds).map((id) => ({ ...readyFrame(id), plannedRoute: createFlightPlan(origin, undefined, origin) })),
     integrity: Object.fromEntries(mission.objectives.map((spec) => [spec.id, spec.integrity])),
     recoveries: 0,
   };
@@ -107,9 +118,7 @@ export function confirmRoutes(state: State): State {
   const ready = dispatchableFrames(current);
   if (!ready.length) return state;
   // 仅新增待命机的架次，不重建战场、事件或在空航班。
-  const frames = current.frames.map((frame) => ready.includes(frame) && frame.plannedRoute
-    ? { ...depart(frame, createSortie(frame.plannedRoute, model)), plannedRoute: undefined }
-    : frame);
+  const frames = launchPlanned(current.frames, ready, !!state.carrier);
   const field = current.battlefield;
   const started = createGameEvent(field, "MISSION_STARTED", { aircraft: ready.map((frame) => frame.id) });
   return { ...state, operation: { ...current, status: "running", frames,
@@ -123,16 +132,6 @@ export function objectiveView(op: Operation) {
 
 export function planFor(frame: Frame) {
   return frame.flight?.route ?? frame.plannedRoute ?? createFlightPlan(home, undefined, home);
-}
-
-export function draftFromRoute(route: RouteState, origin: Vector2) {
-  const draft = createFlightPlan(origin, undefined, origin);
-  // 旧存档自动创建的目标点仅对当时的在空架次有效，不能在回收时变成玩家指令。
-  const navigation = route.waypoints.filter((point) =>
-    point.kind === "NAVIGATION" && point.id !== "objective" && point.id !== "secondary")
-    .map((point) => ({ ...point, position: { ...point.position }, status: "PENDING" as const }));
-  draft.waypoints.splice(1, 0, ...navigation);
-  return draft;
 }
 
 export function editRoute(state: State, frameId: FrameId, action: GameAction): State {
@@ -183,15 +182,16 @@ function finish(state: State, op: Operation, success: boolean): State {
 }
 
 export function tick(state: State, dt = simulationStepSeconds): State {
-  const current = state.operation;
-  if (!current || current.status === "planning") return state;
+  const opBefore = state.operation;
+  if (!opBefore || opBefore.status === "planning") return state;
+  const current = state.carrier ? { ...opBefore, ...moveDeck(opBefore, dt) } : opBefore;
   const battle = advanceFleet({
-    model, field: current.battlefield, frames: current.frames, targets: objectiveView(current),
+    model: state.carrier ? "F-35B" : model, field: current.battlefield, frames: current.frames, targets: objectiveView(current),
     integrity: current.integrity, dt,
     assignment: (frame) => frame.flight && { sortie: frame.flight, attackAlongRoute: true },
     updateFlight: (frame, flight) => ({ ...frame, flight,
       phase: flight.route.waypoints[flight.route.activeWaypointIndex]?.kind === "RECOVERY" ? "returning" : "outbound" }),
-    land: (_, landed, sortie) => ({ ...landed, plannedRoute: draftFromRoute(sortie.route, current.origin) }),
+    land: (_, landed, sortie) => recoverFrame(landed, sortie, current.origin),
   });
   const op: Operation = {
     ...current, battlefield: battle.field, integrity: battle.integrity,
@@ -203,4 +203,27 @@ export function tick(state: State, dt = simulationStepSeconds): State {
   }
   const outcome = f35aMissionOutcome(op.frames, clearObjectives(op));
   return outcome ? finish(state, op, outcome === "SUCCESS") : { ...state, operation: op };
+}
+
+// 一代遮蔽按整块矩形判定。优先保留原大小和位置，狭小岛屿上按比例缩小。
+function inlandTerrain(zones: MissionSession["terrain"], map: CoastMap) {
+  const result: MissionSession["terrain"] = [];
+  for (const zone of zones) {
+    for (const scale of [1, .8, .6, .4]) {
+      const width = zone.width * scale, height = zone.height * scale;
+      let best = Infinity, chosen: typeof zone | undefined;
+      for (let x = 12; x + width < 990; x += 20) for (let y = 12; y + height < 990; y += 20) {
+        const cost = (x - zone.x) ** 2 + (y - zone.y) ** 2;
+        if (cost >= best || map.distance(x + width / 2, y + height / 2) < Math.min(width, height) / 2) continue;
+        if (result.some(r => x < r.x + r.width && x + width > r.x && y < r.y + r.height && y + height > r.y)) continue;
+        let valid = true;
+        for (let i = 0; valid && i <= 20; i++) for (let j = 0; j <= 16; j++) {
+          if (map.distance(x + i * width / 20, y + j * height / 16) < 14) { valid = false; break; }
+        }
+        if (valid) { best = cost; chosen = { ...zone, x, y, width, height }; }
+      }
+      if (chosen) { result.push(chosen); break; }
+    }
+  }
+  return result;
 }

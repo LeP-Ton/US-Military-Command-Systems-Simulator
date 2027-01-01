@@ -1,3 +1,4 @@
+import { coastalProfile } from "../geography/coast";
 import { clamp, extentKm, mix, type Landscape } from "../geography/landscape";
 import { courseWidths, lakeDepth, oldChannel, watershed } from "../geography/hydrology";
 import { contourRelief, heightPalette, heightRows, lineInk, stride } from "./contourRelief";
@@ -16,6 +17,7 @@ export function* contourRows(field: Landscape, detail: Detail, pixels: Uint8Clam
   // 地图放大后逐级缩小平滑窗口，细节来自原始高程，未叠加新的地形噪声。
   const { heights, shade } = yield* contourRelief(field, [4, 2, 1][detail]);
   const flow = watershed(field);
+  const coast = field.shore && coastalProfile(field.shore);
   const readRow = heightRows(heights, size);
   const heightColor = heightPalette();
   let current = readRow(0), previous = current;
@@ -23,6 +25,7 @@ export function* contourRows(field: Landscape, detail: Detail, pixels: Uint8Clam
     const next = j + 1 < size ? readRow(j + 1) : current;
     const y = (j + .5) * step;
     const river = field.water?.channel(y);
+    const shore = coast?.(y);
     const bend = river && oldChannel(flow, y, river.x);
     const row = Math.floor(y) * stride, v = y - Math.floor(y);
     for (let i = 0; i < size; i++) {
@@ -42,10 +45,10 @@ export function* contourRows(field: Landscape, detail: Detail, pixels: Uint8Clam
       let depth = lakeDepth(flow, x, y, elevation);
       if (bend && elevation < 9.4) depth = Math.max(depth, bend.radius - Math.abs(x - bend.x));
       if (depth > 0) {
-        const shore = clamp(1 - depth * 2);
-        r = 8 + shore * 10;
-        g = 51 + shore * 34;
-        b = 63 + shore * 34;
+        const bank = clamp(1 - depth * 2);
+        r = 8 + bank * 10;
+        g = 51 + bank * 34;
+        b = 63 + bank * 34;
       }
       // 主河道以法向宽度成像，缩到不足一个像素时仍保留一根可辨认的水系线。
       if (river) {
@@ -54,6 +57,20 @@ export function* contourRows(field: Landscape, detail: Detail, pixels: Uint8Clam
         r += (35 - r) * coverage;
         g += (111 - g) * coverage;
         b += (134 - b) * coverage;
+      }
+      const inland = field.coast?.distance(x, y);
+      const offset = inland !== undefined ? -inland / step : shore ? (shore.x - x) * shore.normal / step : -1;
+      if (offset > -1) {
+        // 延用湖泊的蓝绿色，向外海压暗。岸线和浅水线按图幅像素收细。
+        const d = inland !== undefined ? Math.abs(inland) : shore!.distance(x);
+        const shelf = clamp(1 - d / 80) ** 3;
+        // 岸线两侧按像素覆盖率混色，斜岸放大后仍保持连贯。
+        const cover = clamp(.5 + offset);
+        const edge = clamp(1 - Math.abs(offset));
+        const line = clamp(1 - Math.abs(d - 12) / step) + .55 * clamp(1 - Math.abs(d - 34) / step);
+        r = mix(r, 5 + 3 * shelf + 4 * line, cover) + 20 * edge;
+        g = mix(g, 25 + 26 * shelf + 13 * line, cover) + 45 * edge;
+        b = mix(b, 34 + 29 * shelf + 15 * line, cover) + 44 * edge;
       }
       const k = 4 * (j * size + i);
       pixels[k] = r;

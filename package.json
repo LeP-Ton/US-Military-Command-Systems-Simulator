@@ -16,6 +16,8 @@
     "dev:f35a-v3": "npm run dev -w @usaf/f35a-v3",
     "dev:f35a-v2": "npm run dev -w @usaf/f35a-v2",
     "dev:f35a": "npm run dev -w @usaf/f35a",
+    "dev:f35b-v3": "npm run dev -w @usmc/f35b-v3",
+    "dev:f35b-v2": "npm run dev -w @usmc/f35b-v2",
     "dev:f35b": "npm run dev -w @usmc/f35b",
     "typecheck": "tsc --noEmit && npm run typecheck --workspaces --if-present",
     "test": "node --test scripts/catalog.test.mjs && npm run test --workspaces --if-present",

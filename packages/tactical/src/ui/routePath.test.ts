@@ -22,6 +22,18 @@ function navigation(points: Vector2[], activeWaypointIndex = 1): RouteState {
 }
 
 describe("地图航段与方向", () => {
+  it("追舰航段从飞机当前位置连向甲板，保留已飞过的航点", () => {
+    const route = createFlightPlan(home, target, other);
+    route.activeWaypointIndex = 2;
+    const current = { x: 245, y: 320 };
+    const legs = routeSegments({ route, status: "RUNNING", extractionArea }, current);
+    expect(legs.map(item => item.primary)).toEqual([
+      { from: home, to: target, recovery: false, state: "completed" },
+      { from: current, to: other, recovery: true, state: "active" },
+    ]);
+    expect(route.waypoints.map(w => w.position)).toEqual([home, target, other]);
+  });
+
   it("同基地往返共用描边，去程和返航箭头分列两侧", () => {
     const route = createFlightPlan(home, { x: 340, y: 900 }, home);
     const legs = segments(route);

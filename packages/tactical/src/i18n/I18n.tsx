@@ -677,7 +677,27 @@ export const localeCatalogs = {
   },
 } as const;
 
-export type LocaleCatalog = (typeof localeCatalogs)[Language];
+const carrierFleet = {
+  zh: {
+    ...localeCatalogs.zh.fleet, base: "两栖攻击舰", recoveryDistance: "距舰", returning: "返舰",
+    recovered: "已返舰", recoveries: "返舰", ready: "舰上待命",
+    map: "选择一架舰上待命的 F-35B，查看岸上目标的耐久和攻击圈。每架次携带一枚弹药。",
+    route: "金色闭合虚线标示舰艇巡航线。点击地图布点，穿过目标攻击圈，末段自动追舰。",
+    launch: "核对机号。确认航线后，所有已规划的待命机从当前舰位起飞。",
+    execution: "舰艇持续巡航。留意余油与返舰距离，返舰后可沿原航线再次出动。摧毁全部目标且在空架次结束后结算，允许全损过关。",
+  },
+  en: {
+    ...localeCatalogs.en.fleet, base: "Assault ship", recoveryDistance: "Distance to ship", returning: "Inbound",
+    recovered: "On deck", recoveries: "Landings", ready: "On deck",
+    map: "Select an F-35B on deck. Check the shore targets and their attack radii. Each sortie carries one bomb.",
+    route: "The dashed gold loop marks the ship’s patrol. Plot waypoints through an attack radius. The last leg tracks the ship.",
+    launch: "Check the roster. Confirm to launch all ready aircraft with routes from the current ship position.",
+    execution: "Watch fuel and range to the moving ship. Confirm again to reuse a route after landing. Destroy all targets to win, even with total losses. Results appear when all sorties end.",
+  },
+};
+
+type Catalog = (typeof localeCatalogs)[Language];
+export type LocaleCatalog = Omit<Catalog, "fleet"> & { fleet: Catalog["fleet"] | (typeof carrierFleet)[Language] };
 
 interface I18nContextValue {
   language: Language;
@@ -706,10 +726,11 @@ interface I18nProviderProps {
   children: ReactNode;
   initialLanguage?: Language;
   persist?: boolean;
+  carrier?: boolean;
   chapterTitle?: readonly [string, string];
 }
 
-export function I18nProvider({ children, initialLanguage, persist = true, chapterTitle }: I18nProviderProps) {
+export function I18nProvider({ children, initialLanguage, persist = true, carrier = false, chapterTitle }: I18nProviderProps) {
   const [language, setLanguage] = useState<Language>(() => initialLanguage ?? loadLanguage());
 
   useEffect(() => {
@@ -726,8 +747,8 @@ export function I18nProvider({ children, initialLanguage, persist = true, chapte
   const value = useMemo<I18nContextValue>(() => ({
     language,
     setLanguage,
-    copy: localeCatalogs[language],
-  }), [language]);
+    copy: carrier ? { ...localeCatalogs[language], fleet: carrierFleet[language] } : localeCatalogs[language],
+  }), [language, carrier]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

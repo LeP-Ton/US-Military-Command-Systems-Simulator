@@ -109,6 +109,8 @@ export interface TargetPlacement {
   coordinateRatio: readonly [number, number];
   base: Vector2;
   minimumBaseDistance: number;
+  acceptsTarget?: (point: Vector2) => boolean;
+  acceptsRadar?: (point: Vector2) => boolean;
 }
 
 // 配置了独立选址范围时，首目标也从该范围取样。专用随机流避免改变基础地形和天气。
@@ -116,10 +118,18 @@ export function generateTargetPositions(seed: string, first: Vector2, count: num
   const bounds = targetBounds(placement?.coordinateRatio);
   const points: Vector2[] = [];
   const allowed = (point: Vector2) => (!placement || distanceBetween(point, placement.base) >= placement.minimumBaseDistance)
+    && (placement?.acceptsTarget?.(point) ?? true)
     && points.every((other) => distanceBetween(point, other) >= gameConfig.mission.targetSpacing);
   if (!placement && count > 0) points.push(first);
   if (points.length === count) return points;
   const corners = bounds.x.flatMap((x) => bounds.y.map((y) => ({ x, y })));
+  // 岸线或航程限制可能排除四角，按固定次序补查内部网格。
+  if (placement?.acceptsTarget) {
+    for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {
+      corners.push({ x: bounds.x[0] + i * (bounds.x[1] - bounds.x[0]) / 8,
+        y: bounds.y[0] + j * (bounds.y[1] - bounds.y[0]) / 8 });
+    }
+  }
   const extra = new SeededRandom(seed + ":ADDITIONAL-TARGETS");
   while (points.length < count) {
     const random = points.length ? extra : new SeededRandom(seed + ":FIRST-TARGET");

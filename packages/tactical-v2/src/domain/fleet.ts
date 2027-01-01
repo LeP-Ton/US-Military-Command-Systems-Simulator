@@ -1,4 +1,5 @@
 import { appendEvents, createGameEvent, type MissionSession, type MissionTarget, type Sortie } from "@usaf/tactical";
+import { reachedRecovery } from "../../../tactical/src/domain/fleet";
 import { canStrike } from "../../../tactical/src/domain/missionRules";
 import { advanceEngagement } from "../../../tactical/src/domain/engagementSystem";
 import { missionTerrain } from "./terrain";
@@ -7,8 +8,8 @@ import { advanceBattlefield, advanceFlight } from "./battlefield";
 interface Flight { id: string; sortie: Sortie }
 
 /** 多机各自推进，所有在空架次共用一次战场扫描。 */
-export function stepFleet(field: MissionSession, inputs: readonly Flight[], targets: readonly MissionTarget[], dt: number) {
-  const model = "F-35A";
+export function stepFleet(field: MissionSession, inputs: readonly Flight[], targets: readonly MissionTarget[], dt: number,
+  model: "F-35A" | "F-35B" = "F-35A") {
   const surface = missionTerrain(field, model);
   const motions = inputs.map((input) => {
     const { aircraft, route } = advanceFlight(input.sortie.aircraft, input.sortie.route, field, dt, model, surface);
@@ -28,8 +29,7 @@ export function stepFleet(field: MissionSession, inputs: readonly Flight[], targ
     const { id, sortie, hit, target } = motion;
     const evidence = battlefield.contacts.filter(({ aircraftId }) => aircraftId === id);
     const engagement = advanceEngagement(sortie.engagement, evidence, dt, field.commanderCoordinationModifier);
-    const atRecovery = Boolean(sortie.route.waypoints.at(-1)?.kind === "RECOVERY" &&
-      sortie.route.activeWaypointIndex === sortie.route.waypoints.length);
+    const atRecovery = reachedRecovery(sortie.route);
     const exhausted = sortie.aircraft.fuelRemaining <= 0 && !atRecovery;
     if (hit) event("ATTACK", id, { targetId: target?.id });
     if (engagement.state.stage !== sortie.engagement.stage) event("THREAT_STAGE_CHANGED", id, { to: engagement.state.stage });

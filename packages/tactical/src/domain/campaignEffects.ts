@@ -33,6 +33,7 @@ interface BattlefieldOptions {
   finalDefense?: MissionNodeType[];
   targets?: readonly MissionTarget[];
   bases?: readonly Vector2[];
+  acceptsRadar?: (point: Vector2) => boolean;
   intelTier?: IntelAccessTier;
 }
 
@@ -48,10 +49,10 @@ export function applyCampaignEffects(
   };
   const deployed = options.finalDefense
     ? applyFinalStrikeDefense(adjusted, {
-      completedNodeTypes: options.finalDefense, targets: options.targets, bases: options.bases,
+      completedNodeTypes: options.finalDefense, targets: options.targets, bases: options.bases, acceptsRadar: options.acceptsRadar,
     }) : adjusted;
   const radars = !options.finalDefense && options.targets
-    ? deployTargetRadars(deployed.seed, deployed.radars, options.targets, options.bases) : deployed.radars;
+    ? deployTargetRadars(deployed.seed, deployed.radars, options.targets, options.bases, undefined, options.acceptsRadar) : deployed.radars;
   const radarIntel = radarReportsForTier(field.seed, radars, options.intelTier ?? 0);
   return { ...deployed, radars, radarIntel };
 }

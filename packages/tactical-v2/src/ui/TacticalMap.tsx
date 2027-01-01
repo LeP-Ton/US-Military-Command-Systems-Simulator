@@ -18,6 +18,7 @@ import type { GameAction } from "../game/gameReducer";
 import f117TopSilhouette from "../../../tactical/src/assets/f117-top-silhouette.png";
 import { isSameMapSelection, type MapElementSelection } from "../../../tactical/src/ui/mapSelection";
 import type { MapOverlay } from "../../../tactical/src/ui/mapOverlay";
+import { drawCarrier, drawPatrol, onDeck } from "../../../tactical/src/ui/carrierSymbol";
 import { drawF35 } from "../../../tactical/src/ui/F35Silhouette";
 import { drawRoute, routeSegments, type RouteObstacle } from "../../../tactical/src/ui/routePath";
 import { useI18n } from "../../../tactical/src/i18n/I18n";
@@ -173,6 +174,7 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
   const camera = useMapCamera(canvasRef, follow?.stop);
   const { view, locate } = camera;
   const field = missionTerrain(mission, overlay?.aircraftLabel);
+  const carrier = overlay?.carrierHeading !== undefined;
   const valley = overlay?.aircraftLabel === "F-35A";
   const regional = field.sampleStep === 1 && (!layer || !!contoursActive);
   const requested = layer && regional ? contourDetail(view.zoom) : undefined;
@@ -254,6 +256,7 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
       if (satellite) layer.drawBase(context, background, field, metrics.scale);
       else context.drawImage(background, 0, 0, gameConfig.world.width, gameConfig.world.height);
       drawShadow?.(context);
+      drawPatrol(context, overlay, metrics.scale);
 
       // 圈域、航线和网格按地图比例绘制，二代文字与点状符号保持屏幕尺寸。
       const unit = .82 / metrics.scale;
@@ -319,7 +322,7 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
       }
 
       if (!layer) {
-        const recoveryAreas = overlay?.bases ?? [{ area: mission.extractionArea, label: copy.canvas.extraction, available: true }];
+        const recoveryAreas = carrier ? [] : overlay?.bases ?? [{ area: mission.extractionArea, label: copy.canvas.extraction, available: true }];
         for (const { area: extractionArea, label, available } of recoveryAreas) {
           context.save();
           if (!available) context.globalAlpha = 0.6;
@@ -492,7 +495,7 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
           scale: metrics.scale, side: gameConfig.world.width * metrics.scale, copy,
           visible: { x: -metrics.offsetX, y: -metrics.offsetY, width: metrics.width, height: metrics.height },
           radars: displayRadars(mission, showBelief, copy), selection: mapSelection,
-          overlay, recovery: mission.extractionArea, route: mission.route, segments: routeSegments(mission),
+          overlay, recovery: mission.extractionArea, route: mission.route, segments: routeSegments(mission, carrier ? mission.aircraft.position : undefined),
           objectives: overlay?.targets ?? [{ ...mission.target, label: mission.target.destroyed ? copy.canvas.destroyed : copy.canvas.target }],
           aircraft: mission.aircraft, threat: mission.engagement.stage, selectedIndex, obstacles,
           timestamp: reduceMotion ? undefined : timestampMs,
@@ -507,6 +510,7 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
         const sameBase = Boolean(overlay && firstWaypoint && lastWaypoint?.kind === "RECOVERY" &&
           firstWaypoint.position.x === lastWaypoint.position.x && firstWaypoint.position.y === lastWaypoint.position.y);
         const markers = mission.route.waypoints.flatMap((waypoint, index) => {
+          if (carrier && waypoint.kind !== "NAVIGATION") return [];
           if (sameBase && waypoint.kind === "RECOVERY") return [];
           const { x, y } = waypoint.position;
           const label = index === 0 ? sameBase ? "INS / RTN" : "INS" : waypoint.kind === "RECOVERY" ? "RTN" : String(index).padStart(2, "0");
@@ -517,6 +521,7 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
         });
         if (aircraftImage) reserve(mission.aircraft.position.x - 24 * unit, mission.aircraft.position.y - 24 * unit, 48 * unit, 48 * unit);
         const plotted = (overlay?.aircraft ?? [])
+          .filter(a => !carrier || !onDeck(a.state.position, mission.extractionArea))
           .filter((aircraft) => aircraft.active || aircraft.id === overlay?.selectedAircraftId
             || (mapSelection?.kind === "AIRCRAFT" && aircraft.id === mapSelection.id))
           .sort((left, right) => Number(left.id === overlay?.selectedAircraftId) - Number(right.id === overlay?.selectedAircraftId))
@@ -535,7 +540,8 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
           });
         // 飞行中的战场更新已触发重绘，沿用浏览器时间，不另启模拟时钟。
         markShadow?.(context, mission.route, metrics.scale);
-        drawRoute(context, mission, metrics.scale, obstacles, reduceMotion ? undefined : timestampMs);
+        drawRoute(context, mission, metrics.scale, obstacles, reduceMotion ? undefined : timestampMs, carrier);
+        if (carrier && overlay) drawCarrier(context, overlay, mission.extractionArea, metrics, obstacles);
         for (const { waypoint, index, label, labelY } of markers) {
           const completed = waypoint.status === "COMPLETED";
           const selected = index === selectedIndex || Boolean(sameBase && index === 0 && selectedIndex === mission.route.waypoints.length - 1);
@@ -631,7 +637,7 @@ export function TacticalMap({ layer, follow, contoursActive, onMapSelectionChang
       aircraftImage?.removeEventListener("load", handleImageLoad);
       observer.disconnect();
     };
-  }, [layer, view, detail, regional, sheet, sheetRevision, field, valley, contoursActive, copy, mission, selectedIndex, showBelief, mapSelection, overlay, drawShadow, markShadow]);
+  }, [carrier, layer, view, detail, regional, sheet, sheetRevision, field, valley, contoursActive, copy, mission, selectedIndex, showBelief, mapSelection, overlay, drawShadow, markShadow]);
 
   const findWaypointIndex = (position: Vector2): number => {
     const canvas = canvasRef.current;

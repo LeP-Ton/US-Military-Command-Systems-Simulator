@@ -4,6 +4,8 @@ import { SeededRandom, type Caption } from "@usaf/sim-core";
 // 地形版本随存档规则固定。雷达和画布均采样同一份地表，缓存不进入进度或复盘。
 export interface HeightField {
   readonly sampleStep?: number;
+  readonly coast?: import("@usaf/sim-core").CoastMap;
+  readonly shore?: (y: number) => number;
   readonly regionName?: Caption;
   readonly terrainVersion?: TerrainVersion;
   elevation(x: number, y: number): number;

@@ -52,17 +52,19 @@ function* candidates(random: SeededRandom, radar: RadarState, anchor: Target, ta
 
 /** 只部署新战场。每次取真实目标和基地坐标，存档恢复、换机、目标被摧毁均不移动雷达。 */
 export function deployTargetRadars(seed: string, radars: RadarState[], targets: readonly Target[],
-  bases: readonly Vector2[] = [insertionPoint], world: MapSize = gameConfig.world): RadarState[] {
+  bases: readonly Vector2[] = [insertionPoint], world: MapSize = gameConfig.world,
+  acceptsRadar?: (point: Vector2) => boolean): RadarState[] {
   if (!targets.length || !radars.length) return radars;
   // 先放置的站点可能占据后续唯一合法位置，重试整个布局，保持约束和种子复现性。
   for (let attempt = 0; attempt < 8; attempt++) {
-    const layout = tryLayout(attempt ? seed + ":RETRY:" + attempt : seed, radars, targets, bases, world);
+    const layout = tryLayout(attempt ? seed + ":RETRY:" + attempt : seed, radars, targets, bases, world, acceptsRadar);
     if (layout) return layout;
   }
   throw new Error("地图无法容纳满足目标覆盖、基地距离与站间距的雷达布局");
 }
 
-function tryLayout(seed: string, radars: RadarState[], targets: readonly Target[], bases: readonly Vector2[], world: MapSize) {
+function tryLayout(seed: string, radars: RadarState[], targets: readonly Target[], bases: readonly Vector2[], world: MapSize,
+  acceptsRadar?: (point: Vector2) => boolean) {
   const fireControls = radars.filter((item) => item.type === "FIRE_CONTROL");
   const others = radars.filter((item) => item.type !== "FIRE_CONTROL");
   const deployed: RadarState[] = [];
@@ -76,6 +78,7 @@ function tryLayout(seed: string, radars: RadarState[], targets: readonly Target[
     let best: RadarState | undefined;
     let bestScore = -1;
     for (const position of candidates(random, radar, anchor, targets, bases, world)) {
+      if (acceptsRadar && !acceptsRadar(position)) continue;
       if (!inside(position, world, 0) || targets.some((t) => distanceBetween(position, t.position) < rules.targetClearance)) continue;
       if (fire && bases.some((base) => distanceBetween(position, base) <= radar.range)) continue;
       if (deployed.some((other) => distanceBetween(position, other.position) <

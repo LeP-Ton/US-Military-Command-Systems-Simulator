@@ -1,3 +1,4 @@
+import { coastalProfile } from "@usaf/tactical-v2/geography/coast";
 import { clamp, extentKm, mix, texture, type Landscape } from "@usaf/tactical-v2/geography/landscape";
 import { temperate } from "@usaf/tactical-v2/geography/region";
 import { coverAt, desertCoverAt, farmland, regionalCover } from "./ecology";
@@ -17,6 +18,7 @@ export function* rasterRows(field: Landscape, seed: string, valley: boolean, siz
   const contrast = id === "rainforest" ? .31 : id === "tundra" ? .5 : .43;
   const map = field.sampleStep ? watershed(field) : undefined;
   const step = extentKm / size;
+  const coast = field.shore && coastalProfile(field.shore);
   // 旧版温带在着色前直接读取插值，保留双精度，避免复盘像素取整变化。
   const Samples = regional || arid ? Float32Array : Float64Array;
   const band = () => ({
@@ -69,6 +71,7 @@ export function* rasterRows(field: Landscape, seed: string, valley: boolean, siz
     if (j < size - 1) prepare(j + 1, next);
     const y = j * step;
     const river = water?.channel(y);
+    const coastRow = coast?.(y);
     const oxbow = river && map && oldChannel(map, y, river.x);
     const { heights, relief, cover } = row;
     for (let i = size - 1; i >= 0; i--) {
@@ -195,6 +198,29 @@ export function* rasterRows(field: Landscape, seed: string, valley: boolean, siz
           r = mix(mix(r, 164, bank), 39 - depth * 25 + 112 * silt, coverage);
           g = mix(mix(g, 157, bank), 137 - depth * 35 + 31 * silt, coverage);
           b = mix(mix(b, 113, bank), 158 - depth * 42 - 31 * silt, coverage);
+        }
+      }
+      const inland = field.coast?.distance(x, y);
+      const d = inland === undefined ? coastRow?.distance(x) : Math.abs(inland);
+      const sea = inland === undefined ? coastRow && x < coastRow.x : inland <= 0;
+      if (d !== undefined && (sea || d < 3)) {
+        // 沿用陆地的地域、植被和纹理采样，按气候调整沙岸与岩岸比例，浪花只占岸边少量像素。
+        const sediment = clamp(.46 + .52 * climate + .36 * veg + (arid ? .23 : id === "tundra" ? -.28 : 0));
+        if (sea) {
+          const swell = noise(x / 57, y / 41) + .3 * veg;
+          const ripple = noise(x / 4 + y / 3, y / 1.2) * 2 + 2.6 * grain;
+          const shelf = clamp(1 - d / 96) ** (3.8 - 1.2 * swell);
+          const shoal = clamp(1 - d / (6 + 20 * sediment)) ** 2;
+          const foam = clamp(1 - d / (.45 + step * .52)) * (.67 + .25 * grain);
+          const glint = 4 * swell + ripple;
+          r = 9 + 9 * shelf + (15 + 39 * sediment) * shoal + 105 * foam + .58 * glint;
+          g = 42 + 49 * shelf + 47 * shoal + 50 * foam + glint;
+          b = 64 + 44 * shelf + 32 * shoal + 35 * foam + glint;
+        } else {
+          const sand = clamp(1 - d / (.38 + 2.4 * sediment)) * (.68 + .18 * grain);
+          r = mix(r, 126 + 80 * sediment, sand);
+          g = mix(g, 134 + 57 * sediment, sand);
+          b = mix(b, 118 + 32 * sediment, sand);
         }
       }
       pixels[4 * k] = 4 + r * .84;

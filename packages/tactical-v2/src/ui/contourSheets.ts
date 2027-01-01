@@ -83,7 +83,7 @@ export function refineContours(field: Landscape, seed: string, valley: boolean, 
       finish(detail, new ImageData(pixels, contourSizes[detail]));
     };
     worker.onerror = fallback;
-    worker.postMessage({ seed, valley, version: field.terrainVersion, levels });
+    worker.postMessage({ seed, ...(field.coast ? { coast: true, layout: field.coast.layout, coastVersion: field.coast.version } : field.shore && { coast: true }), valley, version: field.terrainVersion, levels });
   } catch {
     fallback();
   }

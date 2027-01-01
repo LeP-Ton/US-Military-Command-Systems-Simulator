@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { missionTerrain } from "../domain/terrain";
+import { coastalProfile } from "../geography/coast";
 import { landscape } from "../geography/landscape";
 import { contourDetail, contourRows, contourSizes } from "./contourRaster";
 import { contourRelief, heightPalette, heightRows, lineInk, stride } from "./contourRelief";
@@ -79,5 +80,28 @@ describe("二代地域等高线", () => {
       expect(pixels[i + 3]).toBe(255);
     }
     expect(field.elevation(461, 215)).toBe(before);
+  });
+
+  it("斜岸按最近岸段渐变，海湾中的浅水不随水平距离拉长", () => {
+    const shore = (y: number) => 300 + Math.max(-90, Math.min(90, y - 500));
+    const profile = coastalProfile(shore);
+    expect(coastalProfile(shore)).toBe(profile);
+    expect(profile(500).distance(260)).toBeCloseTo(40 / Math.SQRT2);
+    expect(profile(500.25).distance(300.25)).toBe(0);
+    expect(profile(500.25).normal).toBeCloseTo(1 / Math.SQRT2);
+    expect(profile(0).distance(210)).toBe(0);
+    expect(profile(1000).distance(390)).toBe(0);
+  });
+
+  it("海面沿用湖泊色系，岸线在半像素两侧连续过渡，内陆保持原色", () => {
+    const size = contourSizes[0], step = 1000 / size;
+    const pixels = new Uint8ClampedArray(size * size * 4);
+    const field = { elevation: () => 8, shore: () => step * 400 };
+    for (const _ of contourRows(field, 0, pixels)) { /* 完成全图 */ }
+    const blue = (i: number) => pixels[(size * 500 + i) * 4 + 2];
+    expect(blue(10)).toBeLessThan(blue(395));
+    expect(blue(395)).toBeLessThan(blue(399));
+    expect(blue(400)).toBeGreaterThan(blue(401));
+    expect(blue(401)).toBe(heightPalette()(8).b);
   });
 });

@@ -1,4 +1,5 @@
 import type { RadarHit, SatelliteLayer, TacticalPicture, Vector2 } from "@usaf/tactical-v2/edition";
+import { carrierGold, onDeck } from "../../tactical/src/ui/carrierSymbol";
 import { drawF35 } from "../../tactical/src/ui/F35Silhouette";
 import { circle, corners, coverage, ink, radarColor, radarSymbol, recoveryZone, targetSymbol, waypoint } from "./symbols";
 import { drawFlightPath } from "./route";
@@ -52,6 +53,7 @@ export const drawPicture: SatelliteLayer["draw"] = (ctx, view) => {
   const selected = selection?.kind === "RADAR" ? selection.id : undefined;
   const planes: Plane[] = overlay ? overlay.aircraft
     .filter(a => a.active || a.id === overlay.selectedAircraftId)
+    .filter(a => overlay.carrierHeading === undefined || !onDeck(a.state.position, recovery))
     .map(a => ({ ...a, selected: a.id === overlay.selectedAircraftId }))
     .sort((a, b) => Number(a.selected) - Number(b.selected))
     : [{ state: view.aircraft, selected: true }];
@@ -84,6 +86,9 @@ export const drawPicture: SatelliteLayer["draw"] = (ctx, view) => {
     ctx.stroke();
     ctx.restore();
   }
+  const ship = overlay?.carrierHeading !== undefined;
+  const deck = screen({ x: recovery.x + recovery.width / 2, y: recovery.y + recovery.height / 2 });
+  if (ship) reserve(deck, 24);
   for (const a of planes) reserve(screen(a.state.position), 16);
   for (const p of points) reserve(p.point, p.coincident ? 15 : p.index === view.selectedIndex ? 13 : 7);
   for (const t of objectives) {
@@ -97,8 +102,10 @@ export const drawPicture: SatelliteLayer["draw"] = (ctx, view) => {
     labels.add({ point: p.point, text: String(p.index).padStart(2, "0"), gap: p.coincident ? 19 : p.index === view.selectedIndex ? 17 : 10,
       color: p.completed ? ink.muted : p.index === view.selectedIndex ? ink.selected : ink.own });
   }
-  labels.add({ text: overlay?.baseLabel ?? copy.canvas.extraction, color: ink.home,
-    point: screen({ x: recovery.x + recovery.width / 2, y: recovery.y }), gap: 4 });
+  const selectedOnDeck = ship && !planes.some(p => p.selected);
+  labels.add({ text: selectedOnDeck ? overlay.baseLabel + " · " + overlay.selectedAircraftId
+    : overlay?.baseLabel ?? copy.canvas.extraction, color: ship ? carrierGold : ink.home,
+    point: ship ? deck : screen({ x: recovery.x + recovery.width / 2, y: recovery.y }), gap: ship ? 27 : 4 });
   for (const site of radars) {
     const open = site.id === selected;
     const id = site.id + (site.confirmed ? "" : " ?");
@@ -108,12 +115,13 @@ export const drawPicture: SatelliteLayer["draw"] = (ctx, view) => {
       point: screen(site.position), gap: open ? 21 : 14, color: radarColor(site), detail });
     if (box) hits.push({ ...box, id: site.id });
   }
-  recoveryZone(ctx, view);
+  if (!ship) recoveryZone(ctx, view);
   ctx.restore();
   view.markRoute();
   ctx.save();
   ctx.scale(1 / scale, 1 / scale);
   drawFlightPath(ctx, view);
+  if (ship) recoveryZone(ctx, view);
   for (const site of radars) radarSymbol(ctx, site, scale, site.id === selected);
   for (const p of points) {
     // 起飞点在飞机离开后出现，返航点由机场符号表达。

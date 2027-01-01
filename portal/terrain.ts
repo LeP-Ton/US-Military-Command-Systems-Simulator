@@ -17,12 +17,6 @@ function noise(x: number, y: number) {
     + v * ((1 - u) * sample(a, b + 1) + u * sample(a + 1, b + 1));
 }
 
-// 岛心布局与示意图中的前进基地和任务区相对应，后方主基地位于西侧大陆。
-const islands = [
-  [450, 235, 105, 76], [748, 402, 110, 70], [610, 102, 74, 96], [832, 195, 79, 59],
-  [577, 375, 30, 55], [360, 460, 56, 28], [715, 268, 34, 25], [471, 69, 26, 36],
-];
-
 function elevation(model: AircraftModel, x: number, y: number) {
   const u = x + .22 * y + 110 * noise(x / 280, y / 250);
   const v = y - .3 * x + 105 * noise(x / 290 + 3, y / 340);
@@ -30,12 +24,8 @@ function elevation(model: AircraftModel, x: number, y: number) {
   const detail = .1 * noise(u / 67, v / 50) + .046 * noise(u / 31, v / 24)
     + .022 * noise(u / 13, v / 11) + .008 * noise(u / 6, v / 5) - .088;
   if (model === "F-35B") {
-    let shore = (232 - x + 68 * Math.cos(y / 67)) / 260;
-    for (const [cx, cy, rx, ry] of islands) {
-      const radius = Math.sqrt(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2);
-      shore = Math.max(shore, .31 * (1 - radius));
-    }
-    return shore + detail * 1.55 + (slopes - .38) * .42;
+    const shore = 346 + 60 * Math.sin(y / 76) + 24 * Math.cos(y / 31);
+    return (x - shore) / 600 + detail * .86 + (slopes - .4) * .32;
   }
   if (model === "F-35A") {
     // 开阔平原的河谷和缓坡，等高线间距比山地更疏。

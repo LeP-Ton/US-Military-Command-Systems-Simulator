@@ -34,4 +34,18 @@ describe("第三代卫星底图", () => {
       expect(pixels[offset + 2]).toBeGreaterThan(pixels[offset] + 25);
     }
   });
+
+  it("滨海材质跨缓存复现，浅水过渡不改变内陆像素", () => {
+    const seed = "ATLAS", size = 500;
+    const base = { elevation: () => 15 };
+    const coastal = () => raster({ ...base, shore: () => 400 }, seed, false, size);
+    const pixels = coastal(), restored = coastal();
+    expect(pixels.every((v, i) => v === restored[i])).toBe(true);
+    const inland = raster(base, seed, false, size);
+    for (let j = 0; j < size; j += 17) {
+      const row = j * size * 4;
+      expect(pixels[row + 198 * 4 + 1]).toBeGreaterThan(pixels[row + 1]);
+      expect(pixels.slice(row + 210 * 4, row + 220 * 4)).toEqual(inland.slice(row + 210 * 4, row + 220 * 4));
+    }
+  });
 });
